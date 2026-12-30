@@ -1,143 +1,78 @@
-# Bloodify
+# Bloodify para Windows
 
-A Spotify player for the Mac. It plays your Spotify library and the songs on your Mac, and turns into a full-window visualizer.
+Un reproductor de Spotify pequeño y rápido, escrito en [Blood](https://blood-lang.org). Reproduce tu biblioteca de Spotify y la música de tu PC, y tiene visualizadores a pantalla completa.
 
-It is written in [Blood](https://blood-lang.org), including the Spotify connection and the Ogg Vorbis decoder. The parts only macOS offers (sound output, Keychain, media keys) are C and Objective-C.
+**[Descargar la última versión](https://github.com/Piiikaaaa/Bloodify-Windows/releases/latest)**
 
-![Home](docs/home.jpg)
+![Inicio](docs/home.jpg)
 
-> **Unofficial.** Bloodify is not made by, for or with Spotify. It talks to Spotify the way its own apps do, not through a public interface for players. That may break Spotify's terms, it can stop working any day, and what Spotify does with an account that uses it is up to them. Use it at your own risk.
+> **No oficial.** Bloodify no está hecho por Spotify ni tiene relación con Spotify. Usarlo puede incumplir sus condiciones y puede dejar de funcionar cualquier día. Úsalo bajo tu responsabilidad.
 
-## What you need
+## Qué necesitas
 
-- A Mac with Apple silicon (M1 or later). It does not run on Intel Macs.
-- macOS 15 or later. It has only been tried on macOS 27.
-- Spotify Premium for Spotify's songs. Songs on your Mac play without an account.
+- Windows 11 en un PC x86-64 con AVX2.
+- Spotify Premium para la música de Spotify. La música de tu PC suena sin cuenta.
 
-### Some accounts cannot play
+## Instalar
 
-Spotify is closing the way Bloodify gets songs, account by account. Every player built on librespot has [the same problem](https://github.com/librespot-org/librespot/issues/1649). On an account it has reached, you can sign in and see your library, but Spotify's songs don't play, even with Premium. It isn't a ban, and Spotify's own apps keep working.
+1. Descarga `Bloodify-windows-x86_64.zip` de la [última versión](https://github.com/Piiikaaaa/Bloodify-Windows/releases/latest).
+2. Descomprímelo entero en una carpeta donde puedas escribir, como Documentos (no en Archivos de programa).
+3. Abre `Bloodify.exe`. No está firmado: si Windows avisa, pulsa **Más información** y **Ejecutar de todas formas**.
+4. Pulsa **Sign in with Spotify**. El inicio de sesión se hace en tu navegador, en la página de Spotify.
 
-Bloodify finds out as you sign in, says so, and offers another way: **Settings › Soloist**. Songs then play through [Spotify Soloist](https://developer.spotify.com/documentation/soloist), a small helper from Spotify that runs in the background, while you stay in Bloodify. You set it up once:
+## Actualizaciones
 
-1. Make a free key on [Spotify's page](https://developer.spotify.com/dashboard/soloist) and copy it. Bloodify takes it from the clipboard as you come back, or you paste it. It stays in your Keychain.
-2. Bloodify downloads Soloist from Spotify.
-3. Choose "Bloodify" once among the devices in Spotify, in the app or the web player.
-4. Allow System Audio Recording, if you want the visualizers and the equalizer. Only Soloist is heard, and nothing is recorded.
+Al arrancar, y cada 6 horas, la app mira si hay una versión nueva y **te pregunta antes de actualizar**. Si aceptas, la descarga, comprueba que ha llegado íntegra y se reinicia. Si dices que no, te lo vuelve a preguntar la próxima vez que la abras.
 
-It needs Premium, takes some more memory, and Spotify may refuse single accounts there too.
+## Qué hace
 
-## Install
+- Tus listas, carpetas, canciones que te gustan, álbumes, artistas y pódcast
+- Búsqueda, cola, aleatorio, repetir, radio de canción y letras
+- Ecualizador de diez bandas y cinco visualizadores (tienen luces rápidas y parpadeantes)
+- Música de carpetas: MP3, AAC y ALAC (`.m4a`), FLAC, WAV y AIFF
+- Teclas multimedia, panel «Reproduciendo» de Windows y botones en la barra de tareas
+- Menús File, View, Playback y Help arriba a la izquierda
+- Al cerrar la ventana la música sigue: el icono junto al reloj la vuelve a abrir. Para salir, botón derecho en el icono > **Quit Bloodify**, o Ctrl+Q
 
-1. Download [`Bloodify-0.2.4-arm64.dmg`](https://github.com/awesamarth/bloodify/releases/latest), open it and drag Bloodify to Applications. (There is a zip too.)
-2. Open it. macOS says that it could not verify the app: it is not notarized by Apple. Click **Done**.
-3. Open **System Settings › Privacy & Security**, scroll down to Security, and click **Open Anyway** next to Bloodify. Confirm with your password or Touch ID.
-4. Open Bloodify again and click **Sign in with Spotify**. The sign-in happens in your browser, on Spotify's own page.
+![Una lista](docs/playlist.jpg)
 
-From then on it opens like any other app. After an update, macOS will ask for step 3 again, and once whether Bloodify may use its entry in your Keychain. Choose **Always Allow**.
+![El visualizador](docs/visualizer.jpg)
 
-To check the download: `shasum -a 256 -c Bloodify-0.2.4-arm64.dmg.sha256`
+Las capturas son de la versión original para Mac, con una biblioteca inventada.
 
-## What it does
+### Si las canciones de Spotify no suenan
 
-![A playlist](docs/playlist.jpg)
+Spotify está cerrando a algunas cuentas la forma en que Bloodify obtiene las canciones. Si ves tu biblioteca pero no suenan, ve a **Settings › Soloist** y sigue los pasos: usa [Spotify Soloist](https://developer.spotify.com/documentation/soloist), un programa de Spotify que necesita una clave gratuita y Premium.
 
-- Your playlists and folders, Liked Songs, albums, artists and podcasts; Made for you
-- Search from every page, with results as you type, narrowed to songs, artists, albums, playlists or podcasts
-- Make, rename, reorder and delete playlists; add and remove songs; drag and drop; undo with ⌘Z
-- Sort a list by its column titles, and find in it
-- A queue you can reorder, repeat, song radio; shuffle for what plays, or set for a single playlist or album
-- Lyrics that follow the song, when Spotify has them; scroll through them, click a line to go there
-- A ten-band equalizer with presets
-- Songs from folders on your Mac: MP3, AAC, ALAC, FLAC, WAV, AIFF
-- Media keys and Now Playing in Control Center
-- Five visuals that follow the music, and your own: each is one small text file. They contain fast, flashing light
+## Atajos
 
-It does not control or play on other devices, and it has no offline downloads. Songs you heard are kept on the disk as Spotify sent them, at most 500 MB, but playing them still needs a connection.
-
-![The visualizer](docs/visualizer.jpg)
-
-![Lyrics](docs/lyrics.jpg)
-
-The library in these pictures is made up.
-
-## Keys
-
-| | |
+| Teclas | Acción |
 | --- | --- |
-| Space | play and pause |
-| ⌘ ← ⌘ → | the song before, the next song |
-| ← → | 5 seconds back, 5 on |
-| ⌘ ↑ ⌘ ↓ | louder, quieter |
-| ⌘ K | every command, every playlist |
-| ⌘ L or / | search |
-| ⌘ F | find in this list |
-| V | the visualizer, and back |
-| L Q E P | lyrics, queue, equalizer, now playing |
-| S R M | shuffle, repeat, mute |
-| A | add the song to a playlist |
-| ⌘ N | new playlist |
-| ⌘ [ ⌘ ] | back, forward; the side buttons of a mouse too |
-| ⌘ Z ⇧ ⌘ Z | undo, redo |
-| ⌘ 1 ⌘ 3 ⌘ 4 | Home, Liked Songs, On This Mac |
-| ⌘ + ⌘ − ⌘ 0 | larger, smaller, as it was |
-| ⌃ ⌘ F | full screen |
-| ? | all keys |
+| Espacio | reproducir y pausar |
+| Ctrl ← → | canción anterior y siguiente |
+| ← → | 5 segundos atrás o adelante |
+| Ctrl ↑ ↓ | volumen |
+| Ctrl K | todas las órdenes y listas |
+| Ctrl L o / | buscar |
+| V / F11 | visualizador / pantalla completa |
+| L Q E | letras, cola, ecualizador |
+| S R M | aleatorio, repetir, silencio |
+| ? | ver todos los atajos |
 
-## What is kept, and where
+## Tus datos
 
-- The sign-in is in your Keychain, as "Bloodify". Your password never reaches the app.
-- Settings and your library's last state: `~/Library/Application Support/Bloodify`
-- Covers and heard songs: `~/Library/Caches/Bloodify`
+Todo lo que guarda la app está en `%LOCALAPPDATA%\Bloodify`, con la sesión y la clave de Soloist cifradas para tu cuenta de Windows. No hay estadísticas ni rastreadores. Aparte de Spotify, la app solo consulta GitHub para las actualizaciones.
 
-There are no statistics and no trackers. The app talks to Spotify's servers only.
+## Compilarlo
 
-To remove everything: sign out in Settings, delete the app and those two folders.
+Necesitas Blood 0.0.23, `clang` y `lld-link` de LLVM, y las herramientas de C++ de Visual Studio con un Windows SDK.
 
-## Numbers
+    powershell -ExecutionPolicy Bypass -File app\bloodify\build.ps1
 
-Measured on a MacBook Air with an M4 and macOS 27, in a real window that lay hidden behind the desktop, against a pretended Spotify on the same Mac.
+El programa queda en `out\Bloodify\Bloodify.exe`. Cada cambio de código en `main` publica una versión nueva en este repositorio; antes se prueba el actualizador.
 
-| | |
-| --- | --- |
-| Start until the window is there | 0.1 to 0.2 s |
-| Processor while playing, without the visualizer | about 1 % of one core |
-| Scrolling 10,000 songs at 120 pictures a second | about a third of one core |
-| Sorting 10,000 songs | under 5 ms |
-| Memory, window of 1662 × 961 on a screen with one pixel to a point | 50 to 60 MB |
-| Memory on a Retina screen, window of 1430 × 860 | about 75 MB |
-| Size of the app | 7 MB |
+## Créditos y licencia
 
-The visualizer needs more of everything; how much depends on the visual and the size of the window.
+Bloodify es de [awesamarth](https://github.com/awesamarth/bloodify), y su versión para Windows empezó con el trabajo de [tgorganchian](https://github.com/tgorganchian). Este repositorio añade los menús, AIFF, seguir sonando al cerrar y las actualizaciones. Licencia MIT, ver [LICENSE](LICENSE); [NOTICE](NOTICE) enumera todo lo que incluye.
 
-## Build it
-
-You need Xcode and Blood 0.0.23 ([how to install Blood](https://blood-lang.org)).
-
-    app/bloodify/build.sh          # makes out/Bloodify.app
-    app/bloodify/release.sh        # packs it into out/release
-
-### On Windows
-
-You need Windows 11 on an x86-64 processor with AVX2 (nobody has tried Windows 10), Blood 0.0.23, LLVM's `clang` and `lld-link`, and the C++ build tools of Visual Studio.
-
-    powershell -ExecutionPolicy Bypass -File app\bloodify\build.ps1      # makes out\Bloodify\Bloodify.exe
-
-It does what it does on the Mac, with Ctrl for ⌘ and F11 for full screen. Some things differ:
-
-- The sign-in and Soloist's key are in `%LOCALAPPDATA%\Bloodify`, enciphered for your Windows account; so is everything else it keeps.
-- Songs from folders: MP3, AAC and ALAC (`.m4a`), FLAC, WAV and AIFF; not `.aac` and CAF.
-- Soloist needs no permission to be heard. While Bloodify plays its sound, Windows' volume mixer has it at nearly nothing: that is meant so.
-- File, View, Playback and Help stand at the top left. Closing the window puts it away and the music goes on; the icon by the clock brings it back, and its right button has Quit (as has Ctrl+Q).
-- Builds from this repository's releases update themselves: a newer release is fetched in the background and takes over the next time Bloodify starts. Every push to `main` makes a release.
-- On battery the visualizer is drawn by the graphics chip of the screen it is on, so that a laptop's strong one can sleep.
-
-Measured on a laptop with an i7-12700H and an RTX 3060, in a real window: about 1 % of one core while playing, 5 % with the visualizer at 1904 × 1041, and 92 and 194 MB of memory.
-
-[app/bloodify](app/bloodify/README.md) tells how the app is put together. The parts are packages of their own: [librespot](librespot/README.md) (Spotify), [vorbis](vorbis/README.md) (the decoder), [sound](sound/README.md) (speaker, equalizer, files on the Mac) and [visuals](visuals/README.md).
-
-## Licence and thanks
-
-MIT, see [LICENSE](LICENSE). The Spotify part is a rewrite of [librespot](https://github.com/librespot-org/librespot) and learned from [Spotifast](https://github.com/crmne/spotifast), [Psst](https://github.com/jpochyla/psst) and [SpotifyScraper](https://github.com/AliAkhtari78/SpotifyScraper). [NOTICE](NOTICE) names everything it is built from.
-
-Spotify is a trademark of Spotify AB.
+Spotify es una marca de Spotify AB.

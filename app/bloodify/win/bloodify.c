@@ -597,6 +597,7 @@ static DWORD g_copies;
 // ---- closing the window puts it away, and the music goes on, as on the Mac: an icon by the clock brings it back
 
 #define TRAY_MSG (WM_APP + 0x2B1)
+#define RESTART_MSG (WM_APP + 0x2B2) // an update is waiting
 enum { TRAY_OPEN = 1, TRAY_TOGGLE, TRAY_NEXT, TRAY_PREV, TRAY_QUIT };
 static bool g_away, g_really; // the window's thread only
 static UINT g_show_message;   // another start of Bloodify asks for the window
@@ -682,6 +683,7 @@ static LRESULT CALLBACK beside(HWND w, UINT m, WPARAM a, LPARAM b, UINT_PTR id, 
         else if (LOWORD(b) == WM_RBUTTONUP) tray_menu(w);
         return 0;
     }
+    if (m == RESTART_MSG) { if (up_again()) quit(w); return 0; }
     if (m && m == g_show_message) { show_again(w); return 0; }
     if (m && m == g_taskbar_created && g_away) tray(w, NIM_ADD); // Explorer started afresh
     if (m == WM_TIMER && a == ART_TIMER) { retry_now(); return 0; }
@@ -723,11 +725,12 @@ int32_t bl_setup(uint64_t host) {
     // Add the buttons now; a later notification adds them again after Explorer starts afresh.
     setup_taskbar(g_window, true);
     take_media_keys();
-    up_start();
+    up_start(g_window, RESTART_MSG);
     return 1;
 }
 
 int32_t bl_alone(void) {
+    up_wait_for_the_old();
     HANDLE one = CreateMutexW(NULL, FALSE, L"Local\\com.awesamarth.bloodify");
     if (GetLastError() != ERROR_ALREADY_EXISTS) {
         if (up_apply(one)) return 0; // the new version has started

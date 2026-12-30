@@ -1,13 +1,18 @@
 // Updates from the releases of a GitHub repository. `update.txt` beside the program names it ("owner/name") and the
 // program's own version; a build without that file never looks. The release workflow writes it.
-// A newer release is fetched into `.update` beside the program, checked against its SHA-256, and takes the program's place
-// at the next start, before anything of it is open. What it replaces stays as `.old` until the start after that.
+// Of a newer release the person is asked. After a yes it is fetched into `.update` beside the program, checked against its
+// SHA-256, and takes the program's place at the next start, which follows at once, before anything of it is open.
 #pragma once
 #include <winhttp.h>
 #include <bcrypt.h>
 
 #define UP_ZIP "Bloodify-windows-x86_64.zip"
 #define UP_LONG 1024
+// What a replaced file is called until the next start: a name nobody else's file has.
+#define UP_OLD L".bloodify-old"
+#define UP_OLD_N 13
+// The process a new one waits for before it looks whether it is alone.
+#define UP_AFTER L"BLOODIFY_AFTER"
 
 struct up_self { wchar_t dir[MAX_PATH]; char repo[128], version[32]; };
 
@@ -49,7 +54,7 @@ static bool up_self(struct up_self *u) {
 
 // ---- taking the fetched version's place
 
-// Moves every file under `from` over its namesake under `to`, which stays as `.old`.
+// Moves every file under `from` over its namesake under `to`, which stays as `UP_OLD`.
 static bool up_move(const wchar_t *from, const wchar_t *to) {
     wchar_t a[UP_LONG], b[UP_LONG], old[UP_LONG];
     _snwprintf_s(a, UP_LONG, _TRUNCATE, L"%ls\\*", from);
@@ -62,7 +67,7 @@ static bool up_move(const wchar_t *from, const wchar_t *to) {
         _snwprintf_s(a, UP_LONG, _TRUNCATE, L"%ls\\%ls", from, d.cFileName);
         _snwprintf_s(b, UP_LONG, _TRUNCATE, L"%ls\\%ls", to, d.cFileName);
         if (d.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) { CreateDirectoryW(b, NULL); good = up_move(a, b); continue; }
-        _snwprintf_s(old, UP_LONG, _TRUNCATE, L"%ls.old", b);
+        _snwprintf_s(old, UP_LONG, _TRUNCATE, L"%ls" UP_OLD, b);
         bool had = GetFileAttributesW(b) != INVALID_FILE_ATTRIBUTES;
         good = (!had || MoveFileExW(b, old, MOVEFILE_REPLACE_EXISTING)) && MoveFileExW(a, b, 0);
         if (!good && had) MoveFileExW(old, b, 0); // where it was
@@ -70,7 +75,7 @@ static bool up_move(const wchar_t *from, const wchar_t *to) {
     FindClose(h);
     return good;
 }
-// Ends what `up_move` did (`restore`), or clears its `.old` files away.
+// Ends what `up_move` did (`restore`), or clears its old files away.
 static void up_old(const wchar_t *dir, bool restore) {
     wchar_t a[UP_LONG], b[UP_LONG];
     _snwprintf_s(a, UP_LONG, _TRUNCATE, L"%ls\\*", dir);
@@ -82,8 +87,8 @@ static void up_old(const wchar_t *dir, bool restore) {
         _snwprintf_s(a, UP_LONG, _TRUNCATE, L"%ls\\%ls", dir, d.cFileName);
         if (d.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) { up_old(a, restore); continue; }
         size_t n = wcslen(a);
-        if (n < 4 || wcscmp(a + n - 4, L".old")) continue;
-        if (restore) { wcscpy_s(b, UP_LONG, a); b[n - 4] = 0; MoveFileExW(a, b, MOVEFILE_REPLACE_EXISTING); }
+        if (n < UP_OLD_N || wcscmp(a + n - UP_OLD_N, UP_OLD)) continue;
+        if (restore) { wcscpy_s(b, UP_LONG, a); b[n - UP_OLD_N] = 0; MoveFileExW(a, b, MOVEFILE_REPLACE_EXISTING); }
         else DeleteFileW(a);
     } while (FindNextFileW(h, &d));
     FindClose(h);
@@ -93,6 +98,10 @@ static bool up_apply(HANDLE only_one) {
     struct up_self u;
     if (!up_self(&u)) return false;
     up_old(u.dir, false);
+    // Version 1.0.1 left this one behind.
+    wchar_t first[UP_LONG];
+    _snwprintf_s(first, UP_LONG, _TRUNCATE, L"%ls\\Bloodify.exe.old", u.dir);
+    DeleteFileW(first);
     wchar_t ready[UP_LONG], from[UP_LONG];
     _snwprintf_s(ready, UP_LONG, _TRUNCATE, L"%ls\\.update\\ready", u.dir);
     _snwprintf_s(from, UP_LONG, _TRUNCATE, L"%ls\\.update\\new\\Bloodify", u.dir);
@@ -102,7 +111,7 @@ static bool up_apply(HANDLE only_one) {
     wchar_t exe[MAX_PATH];
     if (!GetModuleFileNameW(NULL, exe, MAX_PATH)) return false;
     size_t n = wcslen(exe); // Windows may give the name it has by now: start the one it had
-    if (n > 4 && !wcscmp(exe + n - 4, L".old")) exe[n - 4] = 0;
+    if (n > UP_OLD_N && !wcscmp(exe + n - UP_OLD_N, UP_OLD)) exe[n - UP_OLD_N] = 0;
     wchar_t *line = _wcsdup(GetCommandLineW());
     STARTUPINFOW s = { .cb = sizeof s };
     PROCESS_INFORMATION p = { 0 };
@@ -179,20 +188,24 @@ static bool up_unpack(const wchar_t *zip, const wchar_t *into) {
     CloseHandle(p.hProcess);
     return good;
 }
-// One look for a newer release. True once one is waiting for the next start.
-static bool up_look(const struct up_self *u) {
-    char url[400], latest[64], sum[200], ours[65];
+// The newest release's version, if it is newer than ours.
+static bool up_latest(const struct up_self *u, char latest[64]) {
+    char url[400];
     snprintf(url, sizeof url, "/%s/releases/latest/download/version.txt", u->repo);
-    if (!up_get(url, NULL, latest, sizeof latest)) return false;
+    if (!up_get(url, NULL, latest, 64)) return false;
     latest[strcspn(latest, "\r\n ")] = 0;
-    if (!up_plain(latest, ".") || !up_newer(latest, u->version)) return false;
+    return up_plain(latest, ".") && up_newer(latest, u->version);
+}
+// Fetches that release. True once it is waiting for the next start.
+static bool up_fetch(const struct up_self *u, const char *latest) {
+    char url[400], sum[200], ours[65];
     wchar_t dir[UP_LONG], zip[UP_LONG], into[UP_LONG], exe[UP_LONG], ready[UP_LONG];
     _snwprintf_s(dir, UP_LONG, _TRUNCATE, L"%ls\\.update", u->dir);
     _snwprintf_s(zip, UP_LONG, _TRUNCATE, L"%ls\\new.zip", dir);
     _snwprintf_s(into, UP_LONG, _TRUNCATE, L"%ls\\new", dir);
     _snwprintf_s(exe, UP_LONG, _TRUNCATE, L"%ls\\Bloodify\\Bloodify.exe", into);
     _snwprintf_s(ready, UP_LONG, _TRUNCATE, L"%ls\\ready", dir);
-    if (GetFileAttributesW(ready) != INVALID_FILE_ATTRIBUTES) return true;
+    DeleteFileW(ready);
     // Fails where the program may not be written to: then there are no updates.
     if (!CreateDirectoryW(dir, NULL) && GetLastError() != ERROR_ALREADY_EXISTS) return false;
     CreateDirectoryW(into, NULL);
@@ -207,19 +220,72 @@ static bool up_look(const struct up_self *u) {
     CloseHandle(f);
     return true;
 }
-// Soon after the start, and every six hours: the program may stay by the clock for days.
+// ---- asking, and starting again
+
+static void up_wait_for_the_old(void) {
+    wchar_t pid[16];
+    DWORD n = GetEnvironmentVariableW(UP_AFTER, pid, 16);
+    if (!n || n >= 16) return;
+    SetEnvironmentVariableW(UP_AFTER, NULL);
+    HANDLE p = OpenProcess(SYNCHRONIZE, FALSE, wcstoul(pid, NULL, 10));
+    if (!p) return;
+    WaitForSingleObject(p, 30000);
+    CloseHandle(p);
+}
+// Starts the program again; the new one waits until this one is gone. The caller ends this one.
+static bool up_again(void) {
+    wchar_t exe[MAX_PATH], pid[16];
+    DWORD n = GetModuleFileNameW(NULL, exe, MAX_PATH);
+    if (!n || n >= MAX_PATH) return false;
+    _snwprintf_s(pid, 16, _TRUNCATE, L"%lu", GetCurrentProcessId());
+    SetEnvironmentVariableW(UP_AFTER, pid);
+    wchar_t *line = _wcsdup(GetCommandLineW());
+    STARTUPINFOW s = { .cb = sizeof s };
+    PROCESS_INFORMATION p = { 0 };
+    bool started = line && CreateProcessW(exe, line, NULL, NULL, FALSE, 0, NULL, NULL, &s, &p);
+    SetEnvironmentVariableW(UP_AFTER, NULL);
+    free(line);
+    if (!started) return false;
+    CloseHandle(p.hThread);
+    CloseHandle(p.hProcess);
+    return true;
+}
+static int up_say(const wchar_t *es, const wchar_t *en, const char *version, UINT kind) {
+    wchar_t text[400];
+    bool spanish = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_SPANISH;
+    _snwprintf_s(text, 400, _TRUNCATE, spanish ? es : en, version);
+    return MessageBoxW(NULL, text, L"Bloodify", kind | MB_SETFOREGROUND | MB_TOPMOST);
+}
+static HWND up_window;
+static UINT up_restart; // the window's message that ends the program
+// Soon after the start, and every six hours: the program may stay by the clock for days. A version that was declined is
+// not asked about again until the next start.
 static DWORD WINAPI up_run(void *arg) {
     (void)arg;
     static struct up_self u;
     if (!up_self(&u)) return 0;
-    Sleep(15000);
-    while (!up_look(&u)) Sleep(6 * 60 * 60 * 1000);
-    return 0;
+    char latest[64], declined[64] = "";
+    for (Sleep(15000);; Sleep(6 * 60 * 60 * 1000)) {
+        if (!up_latest(&u, latest) || !strcmp(latest, declined)) continue;
+        if (up_say(L"Hay una versi\u00f3n nueva de Bloodify (%hs).\n\n\u00bfQuieres actualizar ahora? La app se reiniciar\u00e1.",
+                   L"A new version of Bloodify is out (%hs).\n\nUpdate now? The app will restart.", latest, MB_YESNO | MB_ICONQUESTION) != IDYES) {
+            strcpy_s(declined, sizeof declined, latest);
+            continue;
+        }
+        if (up_fetch(&u, latest)) {
+            PostMessageW(up_window, up_restart, 0, 0);
+            return 0;
+        }
+        up_say(L"No se ha podido actualizar a la versi\u00f3n %hs. Se volver\u00e1 a preguntar m\u00e1s tarde.",
+               L"Could not update to version %hs. You will be asked again later.", latest, MB_OK | MB_ICONWARNING);
+    }
 }
-static void up_start(void) {
+static void up_start(HWND window, UINT restart) {
     static bool begun;
     if (begun) return;
     begun = true;
+    up_window = window;
+    up_restart = restart;
     HANDLE t = CreateThread(NULL, 0, up_run, NULL, 0, NULL);
     if (t) CloseHandle(t);
 }

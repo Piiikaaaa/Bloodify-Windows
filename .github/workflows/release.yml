@@ -23,6 +23,18 @@ jobs:
       - name: Build
         shell: pwsh
         run: powershell -NoProfile -ExecutionPolicy Bypass -File app\bloodify\build.ps1; exit $LASTEXITCODE
+      # The updater itself, against the release that is out now.
+      - name: Test the updater
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = "$env:RUNNER_TEMP\update-test"
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          clang -std=c23 -Wall -DUNICODE -D_UNICODE app\bloodify\win\update_test.c -o "$dir\test.exe" -lwinhttp -lbcrypt -luser32 -ladvapi32
+          if ($LASTEXITCODE) { exit 1 }
+          [IO.File]::WriteAllText("$dir\update.txt", "$env:GITHUB_REPOSITORY`n0.0.0`n")
+          & "$dir\test.exe"
+          exit $LASTEXITCODE
       - name: Publish
         shell: pwsh
         env:
