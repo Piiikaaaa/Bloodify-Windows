@@ -91,6 +91,10 @@ pub enum Msg {
     SideFind(bool)
     SideText(str)
     SideMenu
+    /// On Windows, which menu at the top is open: 0 none, 1 to 4 its four, 5 the list of them in a narrow sidebar.
+    TopMenu(u64)
+    /// A line of one of those, by the number the Mac's menu bar gives it (see `said`).
+    TopPick(i32)
     SideSmall
     /// An edge between the parts of the window: 1 the sidebar's, 2 the right panel's; 0 none.
     EdgeOver(u8)
@@ -423,6 +427,7 @@ pub struct State {
     pub browse_rev: u64 = 1
     pub side_find: bool = false
     pub side_menu: bool = false
+    pub top_menu: u64 = 0
     pub side_small: bool = false
     pub side_wide: f32 = 320.0
     pub right_wide: f32 = 372.0
@@ -657,4 +662,6 @@ pub enum Order {
 @derive(Eq)
 pub enum Wish { Fullscreen, Copy(str), Folder, DragWindow, ZoomWindow, Reveal(str), Say(str), Browse(str), Details,
     /// The clipboard is looked at once, for a key.
-    PasteKey, WatchKey }
+    PasteKey, WatchKey,
+    /// The licences of what is built in, shown in Explorer.
+    Licences }

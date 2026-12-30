@@ -1,10 +1,11 @@
 // Sound files as stereo f32 at 44.1 kHz: WAV, AAC and ALAC through Windows (Media Foundation), MP3 and FLAC through dr_libs,
-// as Windows tells their length and finds a place in them only roughly.
+// as Windows tells their length and finds a place in them only roughly, and AIFF, which Windows doesn't know, through aiff.h.
 //
 // All of them decode at the file's own rate. The change of rate is ours: each of our frames is worked out from the
 // frames around its place in the file, so that a seek finds the very same samples as reading up to there.
 #include "../mac/sound_mac.h"
 #include <windows.h>
+#include "aiff.h"
 #define DR_FLAC_IMPLEMENTATION
 #define DR_FLAC_NO_OGG
 #define DRFLAC_API static
@@ -32,11 +33,12 @@
 #define SETTLE 4096  // of these, what is never handed out: the first piece after a jump is not the file's sound yet
 
 struct sm_file {
-    IMFSourceReader *reader; // one of these three
+    IMFSourceReader *reader; // one of these four
+    struct aiff *aiff;
     drflac *flac;
     drmp3 *mp3;
     drmp3_seek_point *places;
-    uint8_t *raw; // `PIECE` frames of dr_libs
+    uint8_t *raw; // `PIECE` frames of dr_libs or aiff.h
     uint32_t channels, bits;
     bool is_float;
     int64_t rate, native_frames, length, at;
@@ -195,11 +197,24 @@ static HRESULT set_up_dr(struct sm_file *f, struct sm_file_info *info) {
     return f->raw ? S_OK : E_OUTOFMEMORY;
 }
 
+static HRESULT set_up_aiff(struct sm_file *f, struct sm_file_info *info) {
+    f->is_float = f->aiff->is_float;
+    f->bits = 32;
+    f->channels = f->aiff->channels;
+    f->rate = f->aiff->rate;
+    f->native_frames = f->aiff->frames;
+    info->format = 0x6C70636D;
+    info->bits = f->aiff->bits;
+    info->bit_rate = f->aiff->rate * f->aiff->channels * f->aiff->step * 8;
+    f->raw = malloc((size_t)PIECE * f->channels * 4);
+    return f->raw ? S_OK : E_OUTOFMEMORY;
+}
+
 static HRESULT more(struct sm_file *f, bool jumped);
 
 static HRESULT set_up(struct sm_file *f, struct sm_file_info *info) {
     uint32_t mask = 0;
-    HRESULT e = f->reader ? set_up_windows(f, info, &mask) : set_up_dr(f, info);
+    HRESULT e = f->reader ? set_up_windows(f, info, &mask) : f->aiff ? set_up_aiff(f, info) : set_up_dr(f, info);
     if (FAILED(e)) return e;
     f->length = (f->native_frames * RATE + f->rate - 1) / f->rate;
     plan_mix(f, mask);
@@ -245,6 +260,7 @@ int32_t sm_file_open(const uint8_t *path, size_t len, struct sm_file_info *info,
     if (h != INVALID_HANDLE_VALUE) { ReadFile(h, head, sizeof head, &got, NULL); CloseHandle(h); }
     HRESULT e = f && got == sizeof head ? S_OK : MF_E_INVALIDMEDIATYPE;
     if (SUCCEEDED(e) && (!memcmp(head, "RIFF", 4) || !memcmp(head + 4, "ftyp", 4))) e = media_there() ? MFCreateSourceReaderFromURL(name, NULL, &f->reader) : E_FAIL;
+    else if (SUCCEEDED(e) && !memcmp(head, "FORM", 4)) { if (!(f->aiff = aiff_open(_wfopen(name, L"rb")))) e = MF_E_INVALIDMEDIATYPE; }
     else if (SUCCEEDED(e) && !(f->flac = drflac_open_file_w(name, NULL))) {
         f->mp3 = malloc(sizeof *f->mp3);
         if (f->mp3 && !drmp3_init_file_w(f->mp3, name, NULL)) { free(f->mp3); f->mp3 = NULL; }
@@ -260,6 +276,7 @@ int32_t sm_file_open(const uint8_t *path, size_t len, struct sm_file_info *info,
 void sm_file_close(struct sm_file *f) {
     if (!f) return;
     if (f->reader) IMFSourceReader_Release(f->reader);
+    aiff_close(f->aiff);
     if (f->flac) drflac_close(f->flac);
     if (f->mp3) { drmp3_uninit(f->mp3); free(f->mp3); }
     free(f->places);
@@ -305,6 +322,11 @@ static HRESULT keep(struct sm_file *f, const uint8_t *p, size_t len) {
 
 // Decodes the next piece. After a jump Windows says itself where it belongs.
 static HRESULT more(struct sm_file *f, bool jumped) {
+    if (f->aiff) {
+        size_t n = aiff_read(f->aiff, PIECE, f->raw);
+        if (!n) f->ended = true;
+        return keep(f, f->raw, n * f->channels * 4);
+    }
     if (!f->reader) {
         uint64_t n = f->mp3 ? drmp3_read_pcm_frames_f32(f->mp3, PIECE, (float *)f->raw) : drflac_read_pcm_frames_s32(f->flac, PIECE, (drflac_int32 *)f->raw);
         if (!n) f->ended = true;
@@ -334,6 +356,12 @@ static HRESULT more(struct sm_file *f, bool jumped) {
 }
 
 static HRESULT jump(struct sm_file *f, int64_t to) {
+    if (f->aiff) {
+        f->aiff->next = f->from = f->good = to;
+        f->ended = false;
+        f->count = 0;
+        return S_OK;
+    }
     if (!f->reader) {
         f->ended = false;
         f->count = 0;

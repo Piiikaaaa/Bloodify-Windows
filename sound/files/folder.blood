@@ -27,8 +27,9 @@ pub fn is_sound_name(name: str) -> bool {
     let ending = (std.path.extension(name) ?? "").lower()
     match ending {
         "mp3" | "m4a" | "m4b" | "flac" | "wav" | "wave" => true
+        "aif" | "aiff" | "aifc" => true
         // Windows can't read these.
-        "aac" | "aif" | "aiff" | "aifc" | "caf" => !(std.os.target() is .Windows)
+        "aac" | "caf" => !(std.os.target() is .Windows)
         _ => false
     }
 }

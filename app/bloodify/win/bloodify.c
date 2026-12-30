@@ -21,6 +21,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <wctype.h>
+#include "update.h"
 
 // The same as in `build.sh`; `release.sh` makes sure of it.
 #define VERSION "0.2.4"
@@ -593,6 +594,71 @@ static void take_place(void) {
 // How many copies the clipboard had seen when the person went to get a key; 0 while nobody does.
 static DWORD g_copies;
 
+// ---- closing the window puts it away, and the music goes on, as on the Mac: an icon by the clock brings it back
+
+#define TRAY_MSG (WM_APP + 0x2B1)
+enum { TRAY_OPEN = 1, TRAY_TOGGLE, TRAY_NEXT, TRAY_PREV, TRAY_QUIT };
+static bool g_away, g_really; // the window's thread only
+static UINT g_show_message;   // another start of Bloodify asks for the window
+
+static bool tray(HWND w, DWORD what) {
+    NOTIFYICONDATAW n = { .cbSize = sizeof n, .hWnd = w, .uID = 1, .uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP, .uCallbackMessage = TRAY_MSG };
+    n.hIcon = (HICON)SendMessageW(w, WM_GETICON, ICON_SMALL, 0);
+    if (!n.hIcon) n.hIcon = LoadIconW(NULL, IDI_APPLICATION);
+    wcscpy_s(n.szTip, ARRAYSIZE(n.szTip), L"Bloodify");
+    return Shell_NotifyIconW(what, &n);
+}
+static void show_again(HWND w) {
+    ShowWindow(w, IsIconic(w) ? SW_RESTORE : SW_SHOW);
+    SetForegroundWindow(w);
+    if (g_away) tray(w, NIM_DELETE);
+    g_away = false;
+    atomic_store(&g_visible, !IsIconic(w));
+    InvalidateRect(w, NULL, FALSE);
+    bl_wake();
+}
+// Without an icon there would be no way back: then the window stays, and closing ends Bloodify.
+static bool put_away(HWND w) {
+    if (!tray(w, NIM_ADD)) return false;
+    keep_place();
+    ShowWindow(w, SW_HIDE);
+    g_away = true;
+    atomic_store(&g_visible, false);
+    bl_wake();
+    return true;
+}
+static void quit(HWND w) {
+    g_really = true;
+    PostMessageW(w, WM_CLOSE, 0, 0);
+}
+static void tray_menu(HWND w) {
+    HMENU m = CreatePopupMenu();
+    if (!m) return;
+    AppendMenuW(m, MF_STRING, TRAY_OPEN, L"Open Bloodify");
+    AppendMenuW(m, MF_SEPARATOR, 0, NULL);
+    AppendMenuW(m, MF_STRING, TRAY_TOGGLE, L"Play or Pause");
+    AppendMenuW(m, MF_STRING, TRAY_NEXT, L"Next");
+    AppendMenuW(m, MF_STRING, TRAY_PREV, L"Previous");
+    AppendMenuW(m, MF_SEPARATOR, 0, NULL);
+    AppendMenuW(m, MF_STRING, TRAY_QUIT, L"Quit Bloodify");
+    SetMenuDefaultItem(m, TRAY_OPEN, FALSE);
+    POINT at;
+    GetCursorPos(&at);
+    // Both around it: or the menu stays when the person clicks elsewhere.
+    SetForegroundWindow(w);
+    int chosen = TrackPopupMenu(m, TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON, at.x, at.y, 0, w, NULL);
+    PostMessageW(w, WM_NULL, 0, 0);
+    DestroyMenu(m);
+    switch (chosen) {
+    case TRAY_OPEN: show_again(w); break;
+    case TRAY_TOGGLE: say(1, 0); break;
+    case TRAY_NEXT: say(2, 0); break;
+    case TRAY_PREV: say(3, 0); break;
+    case TRAY_QUIT: quit(w); break;
+    default: break;
+    }
+}
+
 #define WAKE_TIMER 0xB100D
 static LRESULT CALLBACK beside(HWND w, UINT m, WPARAM a, LPARAM b, UINT_PTR id, DWORD_PTR data) {
     (void)id; (void)data;
@@ -610,12 +676,21 @@ static LRESULT CALLBACK beside(HWND w, UINT m, WPARAM a, LPARAM b, UINT_PTR id, 
         UINT id = (UINT)LOWORD(a);
         if (id == THUMB_TOGGLE || id == THUMB_NEXT || id == THUMB_PREV) { say((int32_t)id, 0); return 0; }
     }
+    if (m == WM_CLOSE && !g_really && (g_away || put_away(w))) return 0;
+    if (m == TRAY_MSG) {
+        if (LOWORD(b) == WM_LBUTTONUP || LOWORD(b) == WM_LBUTTONDBLCLK) show_again(w);
+        else if (LOWORD(b) == WM_RBUTTONUP) tray_menu(w);
+        return 0;
+    }
+    if (m && m == g_show_message) { show_again(w); return 0; }
+    if (m && m == g_taskbar_created && g_away) tray(w, NIM_ADD); // Explorer started afresh
     if (m == WM_TIMER && a == ART_TIMER) { retry_now(); return 0; }
     if (m == WM_ACTIVATE && LOWORD(a) != WA_INACTIVE && g_copies) say(41, 0);
     if (m && m == g_taskbar_created) setup_taskbar(w, true);
     if (m == WM_SETTINGCHANGE && !a && b && wcscmp((const wchar_t *)b, L"ImmersiveColorSet") == 0) setup_taskbar(w, false);
     if (m == WM_NCDESTROY) {
         KillTimer(w, ART_TIMER);
+        if (g_away) tray(w, NIM_DELETE);
         AcquireSRWLockExclusive(&g_thumb_lock);
         g_thumb_window = NULL;
         ReleaseSRWLockExclusive(&g_thumb_lock);
@@ -634,6 +709,7 @@ int32_t bl_setup(uint64_t host) {
     if (!g_window) return 0;
     SetWindowSubclass(g_window, beside, 1, 0);
     g_taskbar_created = RegisterWindowMessageW(L"TaskbarButtonCreated");
+    g_show_message = RegisterWindowMessageW(L"Bloodify.Show");
     // The title bar and taskbar's hover both need an icon. Use the program's own resource rather than rely on the loose
     // icon.ico beside a packaged copy, which a directly-run build does not have.
     for (int little = 1; little >= 0; little--) {
@@ -647,16 +723,23 @@ int32_t bl_setup(uint64_t host) {
     // Add the buttons now; a later notification adds them again after Explorer starts afresh.
     setup_taskbar(g_window, true);
     take_media_keys();
+    up_start();
     return 1;
 }
 
 int32_t bl_alone(void) {
-    CreateMutexW(NULL, FALSE, L"Local\\com.awesamarth.bloodify");
-    if (GetLastError() != ERROR_ALREADY_EXISTS) return 1;
+    HANDLE one = CreateMutexW(NULL, FALSE, L"Local\\com.awesamarth.bloodify");
+    if (GetLastError() != ERROR_ALREADY_EXISTS) {
+        if (up_apply(one)) return 0; // the new version has started
+        return 1;
+    }
     HWND w = FindWindowW(L"BloodUiWindowClass", L"Bloodify");
     if (!w) return 0;
-    if (IsIconic(w)) ShowWindow(w, SW_RESTORE);
-    SetForegroundWindow(w);
+    // It may be put away: it brings itself back, and may come to the front.
+    DWORD its = 0;
+    GetWindowThreadProcessId(w, &its);
+    AllowSetForegroundWindow(its);
+    PostMessageW(w, RegisterWindowMessageW(L"Bloodify.Show"), 0, 0);
     return 0;
 }
 

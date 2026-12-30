@@ -1,0 +1,41 @@
+# Every change on main becomes a release, which the program fetches by itself (app/bloodify/win/update.h).
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', 'docs/**']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+
+jobs:
+  release:
+    runs-on: windows-2025
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/windows-tools
+      - name: Build
+        shell: pwsh
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File app\bloodify\build.ps1; exit $LASTEXITCODE
+      - name: Publish
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = "1.0.$env:GITHUB_RUN_NUMBER"
+          $name = 'Bloodify-windows-x86_64.zip'
+          [IO.File]::WriteAllText("$PWD\out\Bloodify\update.txt", "$env:GITHUB_REPOSITORY`n$version`n")
+          New-Item -ItemType Directory -Force out\release | Out-Null
+          Compress-Archive out\Bloodify "out\release\$name"
+          $hash = (Get-FileHash "out\release\$name" -Algorithm SHA256).Hash.ToLower()
+          [IO.File]::WriteAllText("$PWD\out\release\$name.sha256", "$hash  $name`n")
+          [IO.File]::WriteAllText("$PWD\out\release\version.txt", "$version`n")
+          gh release create "v$version" "out\release\$name" "out\release\$name.sha256" out\release\version.txt --latest --title "Bloodify $version" --notes "Descarga $name, descomprimelo y abre Bloodify.exe." --target $env:GITHUB_SHA
+          exit $LASTEXITCODE

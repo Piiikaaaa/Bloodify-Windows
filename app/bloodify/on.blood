@@ -355,8 +355,18 @@ priv fn State.happen(mut s: State, move m: Msg, mut cmds: ui.Cmds<Msg>) {
         .Delete => s.remove_chosen(mut cmds)
         .Undo => s.undo(false, mut cmds)
         .Redo => s.undo(true, mut cmds)
+        .TopMenu(which) => s.top_menu = if s.top_menu == which { 0 } else { which }
+        .TopPick(tag) => {
+            s.top_menu = 0
+            match tag {
+                100 => s.happen(.Quit, mut cmds)
+                101 => s.happen(.AllKeys, mut cmds)
+                102 => s.wishes.push(.Licences)
+                _ => s.happen(said(tag, 0.0, s), mut cmds)
+            }
+        }
         .Close => {
-            if s.side_menu { s.side_menu = false } else if s.menu is .Some(_) || s.palette is .Some(_) || s.dialog is .Some(_) || s.adder is .Some(_) { s.close_all() }
+            if s.top_menu != 0 { s.top_menu = 0 } else if s.side_menu { s.side_menu = false } else if s.menu is .Some(_) || s.palette is .Some(_) || s.dialog is .Some(_) || s.adder is .Some(_) { s.close_all() }
             else if s.solo.open { s.solo_on_(.SoloClose, mut cmds) }
             else if s.halt is .Some(_) { s.happen(.HaltClose, mut cmds) }
             else if s.side_find { s.happen(.SideFind(false), mut cmds) }
@@ -551,6 +561,7 @@ priv fn State.browsed(mut s: State) {
 
 fn State.close_all(mut s: State) {
     s.side_menu = false
+    s.top_menu = 0
     s.adder = .None
     s.menu = .None
     s.palette = .None

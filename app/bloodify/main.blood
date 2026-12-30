@@ -382,6 +382,11 @@ priv fn window_loop(
                 .Copy(x) => MacWindow.copy_text(x)
                 .Folder => MacWindow.folder()
                 .DragWindow => MacWindow.drag(0)
+                .Licences => {
+                    let b: [u8; 1024] = [0; 1024]
+                    let n = MacWindow.resources(mut b)
+                    if n > 0 { MacWindow.reveal("${std.text.from_utf8_lossy(b[..n])}/NOTICES.txt") }
+                }
                 .ZoomWindow => MacWindow.drag(1)
                 .Reveal(x) => MacWindow.reveal(if x.is_empty() { d.visuals } else { x })
                 .Say(_) => {}
@@ -506,7 +511,7 @@ priv fn Lines.tell_line(mut l: Lines, s: State, d: Dirs, what: i32, anew: bool, 
 /// What of the song's place the layers show. Not under anything that lies over the bar, and not where the pointer is.
 priv fn State.line_of_mac(s: State, bare: bool) -> i32 needs { MacWindow } {
     if bare || !s.play.on || s.play.loading || s.stage || s.total() == 0 || (s.who is .Out | .Waiting) { return 0 }
-    if s.menu is .Some(_) || s.side_menu || s.adder is .Some(_) || s.palette is .Some(_) || s.dialog is .Some(_) || s.tip.shown || s.drag is .Some(d) && d.live { return 0 }
+    if s.menu is .Some(_) || s.top_menu != 0 || s.side_menu || s.adder is .Some(_) || s.palette is .Some(_) || s.dialog is .Some(_) || s.tip.shown || s.drag is .Some(d) && d.live { return 0 }
     let y = MacWindow.pointer_up() / s.zoom.to_f64()
     (if s.play.held is .Some(_) || y > 74.0 && y < 98.0 { 0 } else { 1 }) + (if s.w >= 1200.0 { 2 } else { 0 })
 }

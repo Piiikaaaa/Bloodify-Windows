@@ -364,3 +364,64 @@ fn draw_tip(mut v: ui.View<Msg>, s: State) {
         }
     }
 }
+
+// ---- the menus at the top of the window, on Windows: the Mac has its menu bar
+
+const TOP_WIDE: [f32; 4] = [46.0, 50.0, 76.0, 46.0]
+
+fn draw_top_words(mut v: ui.View<Msg>, s: State, small: bool) {
+    v.row("menus", ui.Box { h: px(38.0), gap: 2.0, align: .Center, pad: ui.Insets { left: if small { 17.0 } else { 8.0 }, top: 0.0, right: 0.0, bottom: 0.0 } }) { v =>
+        if small {
+            icon(mut v, s.way(), "all", "line.3.horizontal", "Menu", 42.0, 15.0, DIM, .TopMenu(5))
+        } else {
+            for (i, name) in [(0u64, "File"), (1, "View"), (2, "Playback"), (3, "Help")] {
+                v.col_at("m", i, ui.Box { w: px(TOP_WIDE[i]), h: px(28.0), align: .Center, justify: .Center, style: v.style(ui.Style { radius: 7.0, bg: .Some(if s.top_menu == i + 1 { white(0.1) } else { ui.Color.clear() }), hover_bg: .Some(white(0.08)) }) }) { v =>
+                    v.on_click(.TopMenu(i + 1))
+                    v.text("t", name, v.style(type_of(13.5, REGULAR, TEXT)))
+                }
+            }
+        }
+    }
+}
+
+/// A line of a menu: what it says, its keys, and its number (see `said`); 0 for a line between.
+priv struct TopLine { label: str, keys: str, tag: i32 }
+
+priv fn top_line(label: str, keys: str, tag: i32) -> TopLine { TopLine { label: label.clone(), keys: key_on(keys), tag } }
+
+priv fn top_between() -> TopLine { TopLine { label: "", keys: "", tag: 0 } }
+
+priv fn top_lines(which: u64) -> Vec<TopLine> {
+    match which {
+        1 => [top_line("New Playlist", "⌘N", 21), top_line("Add Folder of Songs…", "", 22), top_between(), top_line("Settings", "⌘,", 20), top_between(), top_line("Quit Bloodify", "⌘Q", 100)]
+        2 => [top_line("Larger", "⌘+", 36), top_line("Smaller", "⌘−", 37), top_line("Usual Size", "⌘0", 38), top_between(), top_line("Visualizer", "V", 30), top_line("Lyrics", "L", 31), top_line("Queue", "Q", 32), top_line("Equalizer", "E", 33), top_between(), top_line("Commands", "⌘K", 34)]
+        3 => [top_line("Play or Pause", "Space", 1), top_line("Next", "⌘→", 2), top_line("Previous", "⌘←", 3), top_between(), top_line("Louder", "⌘↑", 7), top_line("Quieter", "⌘↓", 8), top_between(), top_line("Shuffle", "S", 9), top_line("Repeat", "R", 10), top_line("Like This Song", "", 11)]
+        _ => [top_line("Keyboard Shortcuts", "?", 101), top_line("Licences", "", 102)]
+    }
+}
+
+fn draw_top_menu(mut v: ui.View<Msg>, s: State) {
+    let which = s.top_menu
+    let lines: Vec<TopLine> = if which == 5 { [top_line("File", "", -1), top_line("View", "", -2), top_line("Playback", "", -3), top_line("Help", "", -4)] } else { top_lines(which) }
+    let h: f32 = 12.0
+    for l in lines { h += if l.tag == 0 { 9.0 } else { 30.0 } }
+    let x: f32 = 8.0
+    if which < 5 { for i in 1..which { x += TOP_WIDE[i - 1] + 2.0 } }
+    draw_behind(mut v, 0.0)
+    float(mut v, "topmenu", x, 36.0, MENU_W, h) { v =>
+        v.col("in", ui.Box { pad: ui.Insets.all(6.0) }) { v =>
+            for i in 0..lines.len() {
+                let l = lines[i]
+                if l.tag == 0 {
+                    v.col_at("l", i, ui.Box { h: px(9.0), justify: .Center, pad: ui.Insets.xy(8.0, 0.0) }) { v => v.rect("r", ui.Box { h: px(1.0), style: v.style(ui.Style { bg: .Some(white(0.08)) }) }) }
+                } else {
+                    v.row_ix(i, ui.Box { h: px(30.0), gap: 10.0, align: .Center, pad: ui.Insets.xy(10.0, 0.0), style: v.style(ui.Style { radius: 7.0, bg: .Some(ui.Color.clear()), hover_bg: .Some(white(0.1)) }) }) { v =>
+                        v.on_click(if l.tag < 0 { .TopMenu((0 - l.tag).to_u64()) } else { .TopPick(l.tag) })
+                        line(mut v, "t", l.label, .Fill, type_of(14.0, REGULAR, TEXT))
+                        if !l.keys.is_empty() { word(mut v, "k", l.keys, type_of(14.0, REGULAR, FAINT)) }
+                    }
+                }
+            }
+        }
+    }
+}

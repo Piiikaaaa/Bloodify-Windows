@@ -126,9 +126,10 @@ You need Windows 11 on an x86-64 processor with AVX2 (nobody has tried Windows 1
 It does what it does on the Mac, with Ctrl for ⌘ and F11 for full screen. Some things differ:
 
 - The sign-in and Soloist's key are in `%LOCALAPPDATA%\Bloodify`, enciphered for your Windows account; so is everything else it keeps.
-- Songs from folders: MP3, AAC and ALAC (`.m4a`), FLAC and WAV; not `.aac`, AIFF and CAF.
+- Songs from folders: MP3, AAC and ALAC (`.m4a`), FLAC, WAV and AIFF; not `.aac` and CAF.
 - Soloist needs no permission to be heard. While Bloodify plays its sound, Windows' volume mixer has it at nearly nothing: that is meant so.
-- There is no menu bar, and closing the window ends Bloodify: the music doesn't go on without it.
+- File, View, Playback and Help stand at the top left. Closing the window puts it away and the music goes on; the icon by the clock brings it back, and its right button has Quit (as has Ctrl+Q).
+- Builds from this repository's releases update themselves: a newer release is fetched in the background and takes over the next time Bloodify starts. Every push to `main` makes a release.
 - On battery the visualizer is drawn by the graphics chip of the screen it is on, so that a laptop's strong one can sleep.
 
 Measured on a laptop with an i7-12700H and an RTX 3060, in a real window: about 1 % of one core while playing, 5 % with the visualizer at 1904 × 1041, and 92 and 194 MB of memory.
