@@ -46,10 +46,11 @@ Spotify está cerrando a algunas cuentas la forma en que Bloodify obtiene las ca
 
 ## Temas
 
-En **Settings → Personalisation → Choose a theme** hay 115 combinaciones de colores de
-[spicetify-themes](https://github.com/spicetify/spicetify-themes) (MIT), además del original de Bloodify. Solo se
-adaptan los colores: el CSS de esos temas es para la ventana de Spotify. El modo a pantalla completa conserva los
-colores originales.
+En **Settings → Personalisation → Choose a theme** está el tema **StarryNight** de
+[spicetify-themes](https://github.com/spicetify/spicetify-themes) (MIT), con sus siete variantes, además del original de
+Bloodify. Tiene el cielo animado, con estrellas que parpadean y caen: se pinta una sola vez en una capa bajo la ventana y
+lo mueve el compositor de Windows, así que la app no redibuja nada para animarlo. El modo a pantalla completa conserva
+los colores originales.
 
 ## Atajos
 

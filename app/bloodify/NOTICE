@@ -7,7 +7,7 @@ It comes with two typefaces, both under the SIL Open Font License 1.1; the licen
 
 `fonts/make.py` made the files here from theirs. What the packages it uses are made from is in their own NOTICE.
 
-The colour schemes in `schemes.blood` come from spicetify-themes, https://github.com/spicetify/spicetify-themes, under the
+The StarryNight colour schemes in `schemes.blood` come from spicetify-themes, https://github.com/spicetify/spicetify-themes, under the
 MIT License:
 
 MIT License
@@ -31,3 +31,6 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+The shooting stars of `visuals/d3d/sky.h` follow "Pure CSS Shooting Star Animation Effect", (c) 2021 Delroy Prithvi, MIT License,
+as used by the StarryNight theme.

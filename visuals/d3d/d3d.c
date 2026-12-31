@@ -108,15 +108,45 @@ static HRESULT take_chip(Stage *s) {
 // ---- the layer under the window. dcomp.h is for C++ only; these are its tables, as far as they are needed.
 typedef struct Maker Maker;
 typedef struct Target Target;
+struct Fade;
+struct Anim;
 typedef struct Layer Layer;
-struct Maker { const struct { void *unknown[3]; HRESULT(STDMETHODCALLTYPE *Commit)(Maker *); void *no[2]; HRESULT(STDMETHODCALLTYPE *CreateTargetForHwnd)(Maker *, HWND, BOOL, Target **); HRESULT(STDMETHODCALLTYPE *CreateVisual)(Maker *, Layer **); } *lpVtbl; };
+struct Maker { const struct {
+    void *unknown[3];
+    HRESULT(STDMETHODCALLTYPE *Commit)(Maker *);
+    void *no[2];
+    HRESULT(STDMETHODCALLTYPE *CreateTargetForHwnd)(Maker *, HWND, BOOL, Target **);
+    HRESULT(STDMETHODCALLTYPE *CreateVisual)(Maker *, Layer **);
+    void *no2[15];
+    HRESULT(STDMETHODCALLTYPE *CreateEffectGroup)(Maker *, struct Fade **);
+    void *no3[1];
+    HRESULT(STDMETHODCALLTYPE *CreateAnimation)(Maker *, struct Anim **);
+} *lpVtbl; };
 struct Target { const struct { void *unknown[3]; HRESULT(STDMETHODCALLTYPE *SetRoot)(Target *, Layer *); } *lpVtbl; };
-struct Layer { const struct { void *unknown[3], *no[5]; HRESULT(STDMETHODCALLTYPE *SetTransform)(Layer *, const float[6]); void *no2[2]; HRESULT(STDMETHODCALLTYPE *SetBitmapInterpolationMode)(Layer *, int); void *no3[3]; HRESULT(STDMETHODCALLTYPE *SetContent)(Layer *, IUnknown *); } *lpVtbl; };
+struct Layer { const struct {
+    void *unknown[3];
+    HRESULT(STDMETHODCALLTYPE *SetOffsetXAnim)(Layer *, struct Anim *);
+    HRESULT(STDMETHODCALLTYPE *SetOffsetX)(Layer *, float);
+    HRESULT(STDMETHODCALLTYPE *SetOffsetYAnim)(Layer *, struct Anim *);
+    HRESULT(STDMETHODCALLTYPE *SetOffsetY)(Layer *, float);
+    void *no[1];
+    HRESULT(STDMETHODCALLTYPE *SetTransform)(Layer *, const float[6]);
+    void *no2[1];
+    HRESULT(STDMETHODCALLTYPE *SetEffect)(Layer *, IUnknown *);
+    HRESULT(STDMETHODCALLTYPE *SetBitmapInterpolationMode)(Layer *, int);
+    void *no3[3];
+    HRESULT(STDMETHODCALLTYPE *SetContent)(Layer *, IUnknown *);
+    HRESULT(STDMETHODCALLTYPE *AddVisual)(Layer *, Layer *, BOOL, Layer *);
+    void *no4[1];
+    HRESULT(STDMETHODCALLTYPE *RemoveAllVisuals)(Layer *);
+} *lpVtbl; };
 static const GUID id_maker = {0xC37EA93A, 0xE7AA, 0x450D, {0xB1, 0x6F, 0x97, 0x46, 0xCB, 0x04, 0x07, 0xF3}};
 STDAPI DCompositionCreateDevice(IUnknown *dxgi, REFIID iid, void **out);
 
 static SRWLOCK g_layer_lock = SRWLOCK_INIT;
-static struct { Maker *maker; Target *target; Layer *layer; UINT w, h; } g_under; // `w`, `h`: of the picture on it, 0 for none
+static struct { Maker *maker; Target *target; Layer *root, *sky, *layer; UINT w, h; } g_under; // `w`, `h`: of the picture on it, 0 for none
+
+#include "sky.h"
 
 // The window the pictures go under; from its own thread, before the first of them.
 void vd_window(void *w) {
@@ -132,18 +162,39 @@ static void fit(void) {
 // The window has another size: the picture fills it at once, and is drawn anew in that size later.
 void vd_fit(void) {
     AcquireSRWLockExclusive(&g_layer_lock);
-    if (g_under.w) { fit(); g_under.maker->lpVtbl->Commit(g_under.maker); }
+    fit();
+    sky_fit();
+    if (g_under.maker) g_under.maker->lpVtbl->Commit(g_under.maker);
     ReleaseSRWLockExclusive(&g_layer_lock);
+}
+// The layers under the window: the sky, and above it the picture of a visual. `g_layer_lock` is held.
+static bool compose(void) {
+    if (g_under.layer) return true;
+    if (!g_window) return false;
+    bool ok = SUCCEEDED(DCompositionCreateDevice(NULL, &id_maker, (void **)&g_under.maker)) && SUCCEEDED(g_under.maker->lpVtbl->CreateTargetForHwnd(g_under.maker, g_window, FALSE, &g_under.target)) &&
+              SUCCEEDED(g_under.maker->lpVtbl->CreateVisual(g_under.maker, &g_under.root)) && SUCCEEDED(g_under.maker->lpVtbl->CreateVisual(g_under.maker, &g_under.sky)) &&
+              SUCCEEDED(g_under.maker->lpVtbl->CreateVisual(g_under.maker, &g_under.layer)) && SUCCEEDED(g_under.root->lpVtbl->AddVisual(g_under.root, g_under.sky, FALSE, NULL)) &&
+              SUCCEEDED(g_under.root->lpVtbl->AddVisual(g_under.root, g_under.layer, TRUE, g_under.sky)) && SUCCEEDED(g_under.target->lpVtbl->SetRoot(g_under.target, g_under.root));
+    if (ok) g_under.layer->lpVtbl->SetBitmapInterpolationMode(g_under.layer, 1); // between its pixels, when it is drawn smaller
+    else { LET_GO(g_under.layer); LET_GO(g_under.sky); LET_GO(g_under.root); LET_GO(g_under.target); LET_GO(g_under.maker); g_window = NULL; }
+    return ok;
+}
+// Shows the sky in these colours under the window, or with `on` 0 takes it away. 1 when it is as asked.
+int32_t vd_sky(int32_t on, uint32_t top, uint32_t foot, uint32_t star, uint32_t falling) {
+    AcquireSRWLockExclusive(&g_layer_lock);
+    bool ok = !on;
+    if (g_sky.on) sky_drop();
+    if (on && compose()) {
+        ok = sky_make(top, foot, star, falling);
+        if (ok) sky_fit(); else sky_drop();
+    }
+    if (g_under.maker) ok = SUCCEEDED(g_under.maker->lpVtbl->Commit(g_under.maker)) && ok;
+    ReleaseSRWLockExclusive(&g_layer_lock);
+    return ok;
 }
 static bool lay(IDXGISwapChain1 *chain, UINT w, UINT h) {
     AcquireSRWLockExclusive(&g_layer_lock);
-    bool ok = g_under.layer != NULL;
-    if (!ok && g_window) {
-        ok = SUCCEEDED(DCompositionCreateDevice(NULL, &id_maker, (void **)&g_under.maker)) && SUCCEEDED(g_under.maker->lpVtbl->CreateTargetForHwnd(g_under.maker, g_window, FALSE, &g_under.target)) &&
-             SUCCEEDED(g_under.maker->lpVtbl->CreateVisual(g_under.maker, &g_under.layer)) && SUCCEEDED(g_under.target->lpVtbl->SetRoot(g_under.target, g_under.layer));
-        if (ok) g_under.layer->lpVtbl->SetBitmapInterpolationMode(g_under.layer, 1); // between its pixels, when it is drawn smaller
-        else { LET_GO(g_under.layer); LET_GO(g_under.target); LET_GO(g_under.maker); g_window = NULL; }
-    }
+    bool ok = compose();
     if (ok) {
         g_under.w = w; g_under.h = h;
         ok = SUCCEEDED(g_under.layer->lpVtbl->SetContent(g_under.layer, (IUnknown *)chain));

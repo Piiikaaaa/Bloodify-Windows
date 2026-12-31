@@ -26,6 +26,8 @@ pub shareable extern service Gpu {
     priv fn pixels(s: u64, mut out: [u8]) = "vd_pixels"
     priv fn close(s: u64) = "vd_close"
     priv fn sleep(ms: u32) = "Sleep"
+    /// The StarryNight sky under the window, in these colours; `on` 0 takes it away. 1 when it is as asked.
+    pub fn sky(on: i32, top: u32, foot: u32, star: u32, falling: u32) -> i32 = "vd_sky"
     pub fn sheet(w: u64, h: u64) -> u64 = "vd_sheet_new"
     pub fn sheet_free(t: u64) = "vd_sheet_free"
     /// Copies it when `out` has its size, and answers 1.

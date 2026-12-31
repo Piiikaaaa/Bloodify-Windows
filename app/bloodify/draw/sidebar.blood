@@ -67,7 +67,7 @@ fn draw_sidebar(mut v: ui.View<Msg>, look: Look, s: State) {
     let w = s.side_w()
     let small = w == SIDE_SMALL
     let here = s.place.key()
-    v.col("side", ui.Box { w: px(w), h: .Fill, style: v.style(ui.Style { bg: .Some(s.sk().ink(0x070505)) }) }) { v =>
+    v.col("side", ui.Box { w: px(w), h: .Fill, style: v.style(ui.Style { bg: .Some(s.sk().ground(0x070505)) }) }) { v =>
         // Windows has its own title bar, so the room the Mac keeps for its three lights holds the menus.
         if std.os.target() is .Windows { draw_top_words(mut v, s, small) }
         let lifted: f32 = if std.os.target() is .Windows { 38.0 } else { 0.0 }

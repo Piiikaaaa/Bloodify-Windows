@@ -34,6 +34,8 @@ fn Skin.ink(k: Skin, rgb: u32, a: f32 = 1.0) -> ui.Color { ui.Color.from_rgb(k.r
 /// White as thin as it looks: colours are blended as light, where a tenth of white is a third of the way up to it. On a
 /// light skin it is black, and thinner.
 fn Skin.white(k: Skin, a: f32) -> ui.Color { if k.light { ui.Color.from_rgb(0x000000, a * a * 0.6) } else { ui.Color.from_rgb(0xffffff, a * a) } }
+/// A ground of the window: nothing at all where the sky is to be seen through it.
+fn Skin.ground(k: Skin, rgb: u32) -> ui.Color { if k.sky { ui.Color.clear() } else { k.ink(rgb) } }
 /// The stage lies over the visual, which is dark: it keeps Bloodify's own colours.
 fn State.sk(s: State) -> Skin { if s.stage { Skin {} } else { s.skin } }
 

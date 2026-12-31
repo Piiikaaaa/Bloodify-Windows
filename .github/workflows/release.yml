@@ -35,6 +35,24 @@ jobs:
           [IO.File]::WriteAllText("$dir\update.txt", "$env:GITHUB_REPOSITORY`n0.0.0`n")
           & "$dir\test.exe"
           exit $LASTEXITCODE
+      # The sky under the window, on a real Windows: a release whose theme would crash is not made.
+      - name: Test the sky
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = "$env:RUNNER_TEMP\sky-test"
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          clang -std=c23 -Wall -DWIN32_LEAN_AND_MEAN -DUNICODE -D_UNICODE -DCOBJMACROS -D_CRT_SECURE_NO_WARNINGS visuals\d3d\sky_test.c visuals\d3d\d3d.c -o "$dir\test.exe" -ld3d11 -ld3dcompiler -ldxguid -ldxgi -ldcomp -lgdi32 -luser32
+          if ($LASTEXITCODE) { exit 1 }
+          Set-Location $dir
+          & .\test.exe
+          exit $LASTEXITCODE
+      - name: Keep the picture of the sky
+        uses: actions/upload-artifact@v4
+        with:
+          name: sky
+          path: ${{ runner.temp }}\sky-test\sky.bmp
+          if-no-files-found: ignore
       - name: Publish
         shell: pwsh
         env:

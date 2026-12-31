@@ -344,7 +344,7 @@ fn draw_toasts(mut v: ui.View<Msg>, s: State) {
 fn draw_dragged(mut v: ui.View<Msg>, s: State, d: Drag) {
     let w = std.f32.min(v.measure_text(d.label, ui.Font.sized(14.5, HALF)) + 34.0, 300.0)
     v.col("dragged", ui.Box { w: px(d.x + 14.0 + w), h: px(d.y + 8.0 + 34.0), pad: ui.Insets { left: d.x + 14.0, top: d.y + 8.0, right: 0.0, bottom: 0.0 }, style: v.style(ui.Style { overlay: true, blocks_input: false }) }) { v =>
-        v.row("p", ui.Box { h: px(34.0), align: .Center, pad: ui.Insets.xy(16.0, 0.0), style: v.style(ui.Style { corners: .Capsule, bg: .Some(s.sk().ink(BLOOD)), shadow_blur: 18.0, shadow_dy: 6.0, shadow_alpha: 0.5 }) }) { v => line(mut v, "t", d.label, .Fill, type_of(s.sk(), 14.5, HALF, 0xffffff)) }
+        v.row("p", ui.Box { h: px(34.0), align: .Center, pad: ui.Insets.xy(16.0, 0.0), style: v.style(ui.Style { corners: .Capsule, bg: .Some(s.sk().ink(BLOOD)), shadow_blur: 18.0, shadow_dy: 6.0, shadow_alpha: 0.5 }) }) { v => line(mut v, "t", d.label, .Fill, type_of(s.sk(), 14.5, HALF, s.sk().on_accent())) }
     }
 }
 

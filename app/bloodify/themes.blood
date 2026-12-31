@@ -6,6 +6,12 @@ namespace bloodify
 pub struct Skin {
     pub id: u64 = 0
     pub light: bool = false
+    /// StarryNight: the grounds of the window are clear, and the sky lies under it (`visuals/d3d/sky.h`).
+    pub sky: bool = false
+    /// The colour of the sky at the top; at the foot it is `side`.
+    pub top: u32 = 0
+    pub star: u32 = 0xffffff
+    pub falling: u32 = 0xffffff
     pub main: u32 = 0x0a0708
     pub side: u32 = 0x070505
     pub player: u32 = 0x0e0a0b
@@ -57,10 +63,13 @@ pub fn skin(id: u64) -> Skin {
     let accent = readable(x.colours[6], main, 2.0)
     let text = readable(x.colours[4], main, 4.5)
     let dim = readable(x.colours[5], main, 3.0)
-    // Some are one colour for words and buttons alike: a sign on a button must still be seen.
-    let words = if contrast(text, accent) < 1.5 { blend(text, if light_of(main) > 0.18 { 0x000000 } else { 0xffffff }, 0.7) } else { text }
     let bright = readable(x.colours[7], main, 2.0)
-    Skin { id, light: light_of(main) > 0.3, main, side: x.colours[1], player: x.colours[2], card: x.colours[3], text: words, dim, faint: blend(dim, main, 0.25), accent, bright }
+    // Its stars are white but for one scheme. The sky runs from the theme's `sidebar-alt` to its `sidebar`.
+    let top: u32 = match x.name { "Cotton-candy" => 0xff71b2, "Galaxy" => 0x00076f, "Sky" => 0x1e48a9, "Sunrise" => 0xffae41, _ => 0x000000 }
+    let sky = x.family == "StarryNight" && std.os.target() is .Windows
+    let star: u32 = if x.name == "Orange" { 0xffe234 } else { 0xffffff }
+    let falling: u32 = if x.name == "Orange" { 0xfff099 } else { 0xffffff }
+    Skin { id, sky, top, star, falling, light: light_of(main) > 0.3, main, side: x.colours[1], player: x.colours[2], card: x.colours[3], text, dim, faint: blend(dim, main, 0.25), accent, bright }
 }
 
 pub fn skin_name(id: u64) -> str {
@@ -89,7 +98,7 @@ pub fn Skin.rgb(k: Skin, c: u32) -> u32 {
         0xe0122f => k.accent,
         0xff3550 => k.bright,
         0xb80d24 => blend(k.accent, k.main, 0.25),
-        0x2a0b11 | 0x3a0711 | 0x4a0d18 | 0x6a1020 | 0x8a0a1e => blend(k.main, k.accent, 0.3),
+        0x2a0b11 | 0x3a0711 | 0x4a0612 | 0x5e0716 | 0x4a0d18 | 0x6a1020 | 0x8a0a1e => blend(k.main, k.accent, 0.3),
         0x120b0d => k.main,
         // White letters: on a light skin they would be lost.
         0xffffff => if k.light { k.text } else { c },

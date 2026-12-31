@@ -4,7 +4,7 @@ namespace bloodify
 pub fn draw(mut v: ui.View<Msg>, look: Look, s: State) {
     // Asked for so that the toolkit draws anew for every size, instead of laying out the old parts again.
     let _ = v.width()
-    v.stack("window", ui.Box { h: .Fill, style: v.style(ui.Style { bg: .Some(if look.under && s.stage && !(s.who is .Out | .Waiting) { ui.Color.clear() } else { s.sk().ink(BACK) }) }) }) { v =>
+    v.stack("window", ui.Box { h: .Fill, style: v.style(ui.Style { bg: .Some(if look.under && s.stage && !(s.who is .Out | .Waiting) { ui.Color.clear() } else { s.sk().ground(BACK) }) }) }) { v =>
         if s.who is .Out | .Waiting {
             draw_welcome(mut v, look, s)
         } else if s.stage {
@@ -84,7 +84,7 @@ fn draw_drop(mut v: ui.View<Msg>, sk: Skin, key: str, size: f32) {
 }
 
 fn draw_welcome(mut v: ui.View<Msg>, look: Look, s: State) {
-    v.rect("light", ui.Box { h: .Fill, style: v.style(ui.Style { gradient: .Some(ui.Gradient { from: s.sk().ink(0x3a0711), to: s.sk().ink(BACK), vertical: true }) }) })
+    v.rect("light", ui.Box { h: .Fill, style: v.style(ui.Style { gradient: .Some(ui.Gradient { from: if s.sk().sky { ui.Color.clear() } else { s.sk().ink(0x3a0711) }, to: s.sk().ground(BACK), vertical: true }) }) })
     v.col("in", ui.Box { h: .Fill, align: .Center, justify: .Center, gap: 0.0 }) { v =>
         draw_drop(mut v, s.sk(), "drop", 132.0)
         gap(mut v, "g", 22.0)

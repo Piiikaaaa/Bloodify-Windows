@@ -176,6 +176,7 @@ priv fn window_loop(
     let script: u64 = 0
     let slot = ui.ExternalSlot { raw: 1 }
     let sheet: Vec<u8> = []
+    let sky_of: u64 = 0
     let told_time = false
     let owed = false
     let pulled = false
@@ -406,6 +407,15 @@ priv fn window_loop(
             }
         }
         l.follow(mut s, look, screen, mode.quiet)
+
+        // StarryNight's sky: made when the theme is chosen, and then left to Windows.
+        if std.os.target() is .Windows && sky_of != s.skin.id {
+            sky_of = s.skin.id
+            let want: i32 = if s.skin.sky { 1 } else { 0 }
+            // Without it the grounds stay painted, or the desktop would show through.
+            if visuals.d3d.Gpu.sky(want, s.skin.top, s.skin.side, s.skin.star, s.skin.falling) != 1 { s.skin.sky = false }
+            changed = true
+        }
 
         // The visual's newest picture
         let under = s.stage && frame.with { mut f => f.under }

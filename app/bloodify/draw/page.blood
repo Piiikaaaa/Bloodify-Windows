@@ -33,11 +33,11 @@ fn draw_main(mut v: ui.View<Msg>, look: Look, s: State) {
     let off = std.f32.min(s.off(), s.most())
     let page = s.page()
     let light = s.light(look)
-    v.stack("main", ui.Box { w: px(w), h: .Fill, style: v.style(ui.Style { bg: .Some(s.sk().ink(BACK)), clip_children: true }) }) { v =>
+    v.stack("main", ui.Box { w: px(w), h: .Fill, style: v.style(ui.Style { bg: .Some(s.sk().ground(BACK)), clip_children: true }) }) { v =>
         // The light falls from the top and goes with the page.
         let deep = if s.place is .List(_) { 1.0 } else { 0.7 }
         let far = std.f32.clamp(1.0 - off / 520.0, 0.0, 1.0)
-        if far > 0.0 {
+        if far > 0.0 && !s.sk().sky {
             // In three pieces, so that it dies away and doesn't end.
             let a = 0.40 * deep * far
             v.col("light", ui.Box { h: .Hug }) { v =>
@@ -190,7 +190,7 @@ fn round_play(mut v: ui.View<Msg>, look: Look, key: str, s: State, uri: str, siz
     let st = v.style(ui.Style { corners: .Circle, bg: .Some(s.sk().ink(BLOOD)), shadow_blur: size * 0.4, shadow_dy: 4.0, shadow_alpha: 0.4 })
     v.stack(key, ui.Box { w: px(size), h: px(size), style: st }) { v =>
         unseen(mut v, "b", if on { "Pause" } else { "Play" }, ui.Style { corners: .Circle, bg: .Some(ui.Color.clear()), hover_bg: .Some(s.sk().white(0.14)), pressed_bg: .Some(s.sk().ink(0x000000, 0.2)) }, if mine { .Toggle } else { .PlayList { uri: uri.clone(), mixed: false } })
-        sign(mut v, s.sk(), look, "i", if on { "pause" } else { "play" }, size, size * 0.46, 0xffffff, true)
+        sign(mut v, s.sk(), look, "i", if on { "pause" } else { "play" }, size, size * 0.46, s.sk().on_accent(), true)
     }
     tip(mut v, if on { "Pause" } else { "Play" }, (!s.rolling && v.hover_within(v.scope_id().child(key))))
 }
@@ -455,7 +455,7 @@ fn draw_liked(mut v: ui.View<Msg>, look: Look, s: State, l: List) {
 /// The wide picture of an artist, `h` high, dark towards the name at its foot, where it goes over into the page.
 fn draw_banner(mut v: ui.View<Msg>, look: Look, s: State, w: f32, h: f32, url: str) {
     let .Some(x) = look.covers.wide(url) else { return }
-    let foot = mix(s.sk().ink(BACK), s.light(look), 0.11)
+    let foot = if s.sk().sky { ui.Color.clear() } else { mix(s.sk().ink(BACK), s.light(look), 0.11) }
     v.stack("banner", ui.Box { w: px(w), h: px(h), style: v.style(ui.Style { clip_children: true, opacity: look.wide }) }) { v =>
         v.decorative()
         let (iw, ih) = if w * x.tall >= h { (w, w * x.tall) } else { (h / x.tall, h) }
