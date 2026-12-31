@@ -981,3 +981,17 @@ test "a Jam rearranges what comes without starting the song anew" {
     assert s.mirror(false, 3000) is .Some(.Some(j)) && j.jam
     assert orders <= s.orders.len()
 }
+
+test "a Jam can be started whenever a song plays, also through Soloist" {
+    let s = pretend_state()
+    let cmds = ui.Cmds.new<Msg>()
+    s.solo.on = true
+    s.play.on = true
+    s.mirrored = .None
+    on(mut s, .JamStart, mut cmds)
+    assert s.asks.any({ a => a is .JamStart })
+    s.asks = []
+    s.play.on = false
+    on(mut s, .JamStart, mut cmds)
+    assert !s.asks.any({ a => a is .JamStart })
+}

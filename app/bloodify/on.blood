@@ -86,7 +86,10 @@ priv fn State.happen(mut s: State, move m: Msg, mut cmds: ui.Cmds<Msg>) {
         .PlayList { uri, mixed } => s.play_list(uri, .None, mixed, mut cmds)
         .Toggle => s.toggle(mut cmds)
         // A Jam plays on whatever device plays, so something has to play here first.
-        .JamStart => if s.mirrored is .None { s.say("Play a song here first, then start the Jam", .Plain, mut cmds) } else { s.asks.push(.JamStart) }
+        .JamStart => if s.play.song is .None || !s.play.on { s.say("Play a song first, then start the Jam", .Plain, mut cmds) } else {
+            s.say("Starting the Jam…", .Plain, mut cmds)
+            s.asks.push(.JamStart)
+        }
         .JamCopy => if s.jam is .Some((_, link, _)) {
             s.wishes.push(.Copy(link.clone()))
             s.say("Invite link copied", .Plain, mut cmds)

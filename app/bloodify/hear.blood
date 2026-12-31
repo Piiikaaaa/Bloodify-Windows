@@ -34,7 +34,7 @@ priv fn State.learn(mut s: State, move n: News, mut cmds: ui.Cmds<Msg>) {
                 s.jam = .Some((id.clone(), link.clone(), members))
                 if asked {
                     s.wishes.push(.Copy(link.clone()))
-                    s.say("Jam started: the invite link is copied", .Plain, mut cmds)
+                    s.say(if s.solo.on { "Jam link copied. With Soloist, songs that friends add may not play yet" } else { "Jam started: the invite link is copied" }, .Plain, mut cmds)
                 }
             }
         }

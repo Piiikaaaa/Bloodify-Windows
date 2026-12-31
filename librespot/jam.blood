@@ -22,9 +22,12 @@ priv fn read_jam(b: [u8]) -> Jam fails { Error } {
     Jam { id, link, members: count_at(v, "session_members") }
 }
 
-/// Starts a Jam on this device, or tells of the one the account is in already.
+/// Starts a Jam where the music plays, or tells of the one the account is in already. That is another device than
+/// this one while Soloist plays.
 pub fn Session.jam_start(mut s: Session) -> Jam needs { World } fails { Error } {
-    let path = "/social-connect/v2/sessions/current_or_new?local_device_id=${s.device}&type=REMOTE&activate=true"
+    let speaker = s.device.clone()
+    for d in s.devices() { if d.active { speaker = d.id.clone() } }
+    let path = "/social-connect/v2/sessions/current_or_new?local_device_id=$speaker&type=REMOTE&activate=true"
     read_jam(ask(mut s, Ask { path, accept: "application/json", extras: false, doing: DOING_JAM })?)?
 }
 
