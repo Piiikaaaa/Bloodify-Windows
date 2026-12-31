@@ -1,0 +1,123 @@
+/// The colours the window is painted in. The drawing code names them by Bloodify's own; a theme puts its own in their place.
+namespace bloodify
+
+/// `id` is 0 for Bloodify's own colours, else one more than a place in `schemes.blood`.
+@derive(Copy)
+pub struct Skin {
+    pub id: u64 = 0
+    pub light: bool = false
+    pub main: u32 = 0x0a0708
+    pub side: u32 = 0x070505
+    pub player: u32 = 0x0e0a0b
+    pub card: u32 = 0x171213
+    pub text: u32 = 0xf6f0f0
+    pub dim: u32 = 0xb5aaac
+    pub faint: u32 = 0x8b7f81
+    pub accent: u32 = 0xe0122f
+    pub bright: u32 = 0xff3550
+}
+
+priv fn part(c: u32, shift: u32) -> f32 {
+    let x = ((c >> shift) & 255).to_f32() / 255.0
+    x * x
+}
+priv fn light_of(c: u32) -> f32 { 0.2126 * part(c, 16) + 0.7152 * part(c, 8) + 0.0722 * part(c, 0) }
+/// How far two colours stand apart, as accessibility rules count it: 1 is not at all.
+priv fn contrast(a: u32, b: u32) -> f32 {
+    let x = light_of(a)
+    let y = light_of(b)
+    (std.f32.max(x, y) + 0.05) / (std.f32.min(x, y) + 0.05)
+}
+priv fn blend(a: u32, b: u32, t: f32) -> u32 {
+    let out: u32 = 0
+    for shift in [16u32, 8, 0] {
+        let x = ((a >> shift) & 255).to_f32()
+        let y = ((b >> shift) & 255).to_f32()
+        out = out | (std.f32.round(x + (y - x) * t).to_u32() << shift)
+    }
+    out
+}
+/// `c`, taken towards black or white until it can be told from `on`. A scheme made for Spotify may count on its style
+/// sheet for that.
+priv fn readable(c: u32, on: u32, least: f32) -> u32 {
+    let end: u32 = if contrast(0xffffff, on) > contrast(0x000000, on) { 0xffffff } else { 0x000000 }
+    let out = c
+    for i in 1..11u32 {
+        if contrast(out, on) >= least { break }
+        out = blend(c, end, i.to_f32() / 10.0)
+    }
+    out
+}
+
+/// The skin of `id`; Bloodify's own for 0 and for a number there is no scheme for.
+pub fn skin(id: u64) -> Skin {
+    if id == 0 || id > SCHEMES { return Skin {} }
+    let x = scheme(id - 1)
+    let main = x.colours[0]
+    let accent = readable(x.colours[6], main, 2.0)
+    let text = readable(x.colours[4], main, 4.5)
+    let dim = readable(x.colours[5], main, 3.0)
+    // Some are one colour for words and buttons alike: a sign on a button must still be seen.
+    let words = if contrast(text, accent) < 1.5 { blend(text, if light_of(main) > 0.18 { 0x000000 } else { 0xffffff }, 0.7) } else { text }
+    let bright = readable(x.colours[7], main, 2.0)
+    Skin { id, light: light_of(main) > 0.3, main, side: x.colours[1], player: x.colours[2], card: x.colours[3], text: words, dim, faint: blend(dim, main, 0.25), accent, bright }
+}
+
+pub fn skin_name(id: u64) -> str {
+    if id == 0 || id > SCHEMES { return "Bloodify" }
+    let x = scheme(id - 1)
+    if x.family == x.name { x.family.clone() } else { "${x.family} · ${x.name}" }
+}
+
+/// The number of the scheme that `skin_name` calls so; 0 when there is none.
+pub fn skin_called(name: str) -> u64 {
+    for id in 1..(SCHEMES + 1) { if skin_name(id) == name { return id } }
+    0
+}
+
+/// What stands in this skin where Bloodify's own has `c`. Colours it does not know, as those taken from covers, stay.
+pub fn Skin.rgb(k: Skin, c: u32) -> u32 {
+    if k.id == 0 { return c }
+    match c {
+        0x0a0708 => k.main,
+        0x070505 => k.side,
+        0x0e0a0b => k.player,
+        0x171213 | 0x120d0e | 0x1d1617 | 0x211a1b | 0x1a1012 | 0x120a0c => k.card,
+        0xf6f0f0 => k.text,
+        0xc9bfc1 | 0xb5aaac => k.dim,
+        0x8b7f81 => k.faint,
+        0xe0122f => k.accent,
+        0xff3550 => k.bright,
+        0xb80d24 => blend(k.accent, k.main, 0.25),
+        0x2a0b11 | 0x3a0711 | 0x4a0d18 | 0x6a1020 | 0x8a0a1e => blend(k.main, k.accent, 0.3),
+        0x120b0d => k.main,
+        // White letters: on a light skin they would be lost.
+        0xffffff => if k.light { k.text } else { c },
+        _ => c,
+    }
+}
+
+/// Black or white, whichever is seen on a button in the accent.
+pub fn Skin.on_accent(k: Skin) -> u32 {
+    if k.id == 0 || contrast(0xffffff, k.accent) >= 2.5 { 0xffffff } else { 0x101010 }
+}
+
+/// Themes to a row in Settings, and how high the whole list of them is there.
+pub const THEMES_A_ROW: u64 = 4
+pub fn themes_h() -> f32 {
+    // Bloodify's own first: a family of one.
+    let h: f32 = 32.0 + 40.0 + 12.0
+    let family: str = ""
+    let n = 0u64
+    for i in 0..SCHEMES {
+        let of = scheme(i).family
+        if of != family {
+            family = of.clone()
+            n = 0
+            h += 32.0
+        }
+        if n % THEMES_A_ROW == 0 { h += 40.0 }
+        n += 1
+    }
+    h
+}

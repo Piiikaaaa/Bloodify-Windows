@@ -81,6 +81,10 @@ pub enum Msg {
     /// Everything larger, smaller, or as it was; or as large as this.
     Zoom(i64)
     ZoomTo(f32)
+    /// Settings: the list of themes, shown or not.
+    Themes
+    /// `Skin.id`
+    Theme(u64)
     /// The slider for it is pulled: it takes effect when it is let go, as everything moves then, the slider too.
     ZoomHold(f32)
     /// The library's chips, order, form, search; its menu; whether only covers show; a folder opens or closes.
@@ -478,6 +482,8 @@ pub struct State {
     pub volume: f32 = 0.85
     /// How much larger than usual everything is.
     pub zoom: f32 = 1.0
+    pub skin: Skin = Skin {}
+    pub themes_open: bool = false
     pub zoom_held: Option<f32> = .None
     /// Drawn on a page inside another program, which keeps most keys with ⌘ for itself.
     pub in_panel: bool = false

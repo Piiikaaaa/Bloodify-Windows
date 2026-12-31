@@ -4,7 +4,7 @@ namespace bloodify
 pub fn draw(mut v: ui.View<Msg>, look: Look, s: State) {
     // Asked for so that the toolkit draws anew for every size, instead of laying out the old parts again.
     let _ = v.width()
-    v.stack("window", ui.Box { h: .Fill, style: v.style(ui.Style { bg: .Some(if look.under && s.stage && !(s.who is .Out | .Waiting) { ui.Color.clear() } else { ink(BACK) }) }) }) { v =>
+    v.stack("window", ui.Box { h: .Fill, style: v.style(ui.Style { bg: .Some(if look.under && s.stage && !(s.who is .Out | .Waiting) { ui.Color.clear() } else { s.sk().ink(BACK) }) }) }) { v =>
         if s.who is .Out | .Waiting {
             draw_welcome(mut v, look, s)
         } else if s.stage {
@@ -55,7 +55,7 @@ pub fn draw(mut v: ui.View<Msg>, look: Look, s: State) {
     }
 }
 
-fn drop_ink(y: f32) -> ui.Color { mix(ink(BRIGHT), ink(0x8a0a1e), std.f32.clamp(y, 0.0, 1.0)) }
+fn drop_ink(sk: Skin, y: f32) -> ui.Color { mix(sk.ink(BRIGHT), sk.ink(0x8a0a1e), std.f32.clamp(y, 0.0, 1.0)) }
 
 /// A drop with the sign for playing cut out of it.
 /// A circle whose top is drawn out to a point; `part` goes once round it.
@@ -66,7 +66,7 @@ priv fn drop_edge(size: f32, part: f32) -> ui.canvas.Pt {
     ui.canvas.Pt.new(size * 0.5 + t.sin() * r * (1.0 - up * up * 0.72), size * 0.62 - t.cos() * r - up * up * up * size * 0.25)
 }
 
-fn draw_drop(mut v: ui.View<Msg>, key: str, size: f32) {
+fn draw_drop(mut v: ui.View<Msg>, sk: Skin, key: str, size: f32) {
     v.canvas_static(key, ui.Size { w: size, h: size }) { mut c =>
         // Outline points joined to the middle; the canvas only knows triangles, each with a soft edge. So each one covers its
         // neighbour's edge, or there would be a line between them.
@@ -75,31 +75,31 @@ fn draw_drop(mut v: ui.View<Msg>, key: str, size: f32) {
         for i in 0..n {
             let a = drop_edge(size, i.to_f32() / n.to_f32())
             let c2 = drop_edge(size, (i + 2).to_f32() / n.to_f32())
-            c.tri(mid, a, c2, drop_ink(mid.y / size), drop_ink(a.y / size), drop_ink(c2.y / size), 0)
+            c.tri(mid, a, c2, drop_ink(sk, mid.y / size), drop_ink(sk, a.y / size), drop_ink(sk, c2.y / size), 0)
         }
         let k = size * 0.13
         // Its weight stands in the middle, not its box.
-        c.tri_solid(ui.canvas.Pt.new(mid.x - k * 0.6, mid.y - k), ui.canvas.Pt.new(mid.x + k * 1.2, mid.y), ui.canvas.Pt.new(mid.x - k * 0.6, mid.y + k), ink(0xffffff), 0)
+        c.tri_solid(ui.canvas.Pt.new(mid.x - k * 0.6, mid.y - k), ui.canvas.Pt.new(mid.x + k * 1.2, mid.y), ui.canvas.Pt.new(mid.x - k * 0.6, mid.y + k), sk.ink(0xffffff), 0)
     }
 }
 
 fn draw_welcome(mut v: ui.View<Msg>, look: Look, s: State) {
-    v.rect("light", ui.Box { h: .Fill, style: v.style(ui.Style { gradient: .Some(ui.Gradient { from: ink(0x3a0711), to: ink(BACK), vertical: true }) }) })
+    v.rect("light", ui.Box { h: .Fill, style: v.style(ui.Style { gradient: .Some(ui.Gradient { from: s.sk().ink(0x3a0711), to: s.sk().ink(BACK), vertical: true }) }) })
     v.col("in", ui.Box { h: .Fill, align: .Center, justify: .Center, gap: 0.0 }) { v =>
-        draw_drop(mut v, "drop", 132.0)
+        draw_drop(mut v, s.sk(), "drop", 132.0)
         gap(mut v, "g", 22.0)
-        v.text("t", "Bloodify", v.style(ui.Style { color: .Some(ink(0xffffff)), font: ui.Font.aligned(68.0 * look.title, TITLES, .Center) }))
+        v.text("t", "Bloodify", v.style(ui.Style { color: .Some(s.sk().ink(0xffffff)), font: ui.Font.aligned(68.0 * look.title, TITLES, .Center) }))
         gap(mut v, "g1", 10.0)
         let waiting = s.who is .Waiting
-        v.text("a", if !s.no_entry.is_empty() { s.no_entry } else if waiting { "Say yes on Spotify's page in your browser" } else { "Sign in to get your music" }, v.style(ui.Style { color: .Some(ink(if s.no_entry.is_empty() { TEXT } else { BRIGHT })), font: ui.Font.aligned(18.0, REGULAR, .Center) }))
+        v.text("a", if !s.no_entry.is_empty() { s.no_entry } else if waiting { "Say yes on Spotify's page in your browser" } else { "Sign in to get your music" }, v.style(ui.Style { color: .Some(s.sk().ink(if s.no_entry.is_empty() { TEXT } else { BRIGHT })), font: ui.Font.aligned(18.0, REGULAR, .Center) }))
         if !waiting && s.no_entry.is_empty() {
             gap(mut v, "gp", 6.0)
-            v.text("p", "You'll need Spotify Premium", v.style(ui.Style { color: .Some(ink(DIM)), font: ui.Font.aligned(15.0, REGULAR, .Center) }))
+            v.text("p", "You'll need Spotify Premium", v.style(ui.Style { color: .Some(s.sk().ink(DIM)), font: ui.Font.aligned(15.0, REGULAR, .Center) }))
         }
         gap(mut v, "g2", 30.0)
-        if waiting { spinner(mut v, "s", 44.0, ink(BLOOD)) } else { pill(mut v, "in", "Sign in with Spotify", "", true, .SignIn) }
+        if waiting { spinner(mut v, "s", 44.0, s.sk().ink(BLOOD)) } else { pill(mut v, s.sk(), "in", "Sign in with Spotify", "", true, .SignIn) }
         gap(mut v, "g3", 14.0)
-        if !waiting { words_button(mut v, "guest", on_pc("Only play the songs on this Mac"), type_of(14.5, REGULAR, DIM), .Guest) }
+        if !waiting { words_button(mut v, s.sk(), "guest", on_pc("Only play the songs on this Mac"), type_of(s.sk(), 14.5, REGULAR, DIM), .Guest) }
     }
 }
 

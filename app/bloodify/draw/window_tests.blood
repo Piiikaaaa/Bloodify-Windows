@@ -906,3 +906,25 @@ test "the person's own playlist has no radio in its menu" {
     assert s.menu is .Some(m) && m.items.any({ c => c.label == "Add to your library" || c.label == "Edit details" })
     assert s.menu is .Some(m) && !m.items.any({ c => c.label == "Start a radio" })
 }
+
+test "a theme is chosen, painted and remembered" {
+    let look = a_look()
+    defer look.close()
+    let r = rig(look)
+    assert skin(0).rgb(0xe0122f) == 0xe0122f
+    for id in 1..(SCHEMES + 1) {
+        assert skin_called(skin_name(id)) > 0
+        let k = skin(id)
+        assert k.rgb(0xf6f0f0) == k.text && k.text != k.main && k.accent != k.main
+    }
+    r.s.place = .Settings
+    r.s.themes_open = true
+    r.turn(look, .Key { key: .Escape })
+    r.s.skin = skin(5)
+    let x = r.s.saved()
+    assert x.theme == skin_name(5)
+    r.s.skin = skin(0)
+    r.s.restore(x)
+    assert r.s.skin.id == 5
+    r.turn(look, .Key { key: .Escape })
+}

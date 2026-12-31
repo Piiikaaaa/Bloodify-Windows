@@ -44,6 +44,13 @@ Las capturas son de la versión original para Mac, con una biblioteca inventada.
 
 Spotify está cerrando a algunas cuentas la forma en que Bloodify obtiene las canciones. Si ves tu biblioteca pero no suenan, ve a **Settings › Soloist** y sigue los pasos: usa [Spotify Soloist](https://developer.spotify.com/documentation/soloist), un programa de Spotify que necesita una clave gratuita y Premium.
 
+## Temas
+
+En **Settings → Personalisation → Choose a theme** hay 115 combinaciones de colores de
+[spicetify-themes](https://github.com/spicetify/spicetify-themes) (MIT), además del original de Bloodify. Solo se
+adaptan los colores: el CSS de esos temas es para la ventana de Spotify. El modo a pantalla completa conserva los
+colores originales.
+
 ## Atajos
 
 | Teclas | Acción |

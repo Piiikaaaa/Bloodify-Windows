@@ -171,6 +171,8 @@ priv fn State.happen(mut s: State, move m: Msg, mut cmds: ui.Cmds<Msg>) {
         }
         .Zoom(by) => s.zoom_to(if by == 0 { 1.0 } else { s.zoom + by.to_f32() * 0.1 })
         .ZoomTo(x) => s.zoom_to(x)
+        .Themes => s.themes_open = !s.themes_open
+        .Theme(id) => s.skin = skin(id)
         .ZoomHold(x) => s.zoom_held = .Some(nice_zoom(x))
         .TipOver { label, x, top, bottom } => {
             if s.tip.label == label && s.tip.x == x { return }

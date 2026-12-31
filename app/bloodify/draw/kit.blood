@@ -30,9 +30,12 @@ pub fn set_type(mut sh: ui.Window, t: Type, dir: str) needs { ui.WindowHost } {
     if own.is_empty() || !sh.font(TITLES, own, 3) { let _ = sh.font(TITLES, system, 3) }
 }
 
-fn ink(rgb: u32, a: f32 = 1.0) -> ui.Color { ui.Color.from_rgb(rgb, a) }
-/// White as thin as it looks: colours are blended as light, where a tenth of white is a third of the way up to it.
-fn white(a: f32) -> ui.Color { ui.Color.from_rgb(0xffffff, a * a) }
+fn Skin.ink(k: Skin, rgb: u32, a: f32 = 1.0) -> ui.Color { ui.Color.from_rgb(k.rgb(rgb), a) }
+/// White as thin as it looks: colours are blended as light, where a tenth of white is a third of the way up to it. On a
+/// light skin it is black, and thinner.
+fn Skin.white(k: Skin, a: f32) -> ui.Color { if k.light { ui.Color.from_rgb(0x000000, a * a * 0.6) } else { ui.Color.from_rgb(0xffffff, a * a) } }
+/// The stage lies over the visual, which is dark: it keeps Bloodify's own colours.
+fn State.sk(s: State) -> Skin { if s.stage { Skin {} } else { s.skin } }
 
 /// Nearly black, a little warm.
 const BACK: u32 = 0x0a0708
@@ -69,8 +72,9 @@ fn Look.way(l: Look) -> Way { Way { still: false, k: l.k } }
 
 /// One of our own signs, drawn for exactly its pixels (`signs.blood`): "heart", "hollow", "play", "pause", "plus". The first time a
 /// moment passes until it is there. `dark` says that it lies on something dark.
-fn sign(mut v: ui.View<Msg>, look: Look, key: str, name: str, box: f32, size: f32, rgb: u32, dark: bool) {
+fn sign(mut v: ui.View<Msg>, sk: Skin, look: Look, key: str, name: str, box: f32, size: f32, rgb: u32, dark: bool) {
     let way = look.way()
+    let rgb = sk.rgb(rgb)
     let all = std.f32.round(box * look.k)
     let px_ = std.f32.round(size * look.k)
     // As even or as odd as its box, so that it stands in its middle on whole pixels.
@@ -79,7 +83,7 @@ fn sign(mut v: ui.View<Msg>, look: Look, key: str, name: str, box: f32, size: f3
     v.col(key, ui.Box { w: px(all / look.k), h: px(all / look.k), align: .Center, justify: .Center }) { v =>
         v.decorative()
         if !id.is_none() { v.image("i", ui.Size { w: px_ / look.k, h: px_ / look.k }, id) } else {
-            symbol(mut v, way, "f", match name { "heart" => "heart.fill", "hollow" => "heart", "pause" => "pause.fill", "plus" => "plus.circle", _ => "play.fill" }, box, size * 0.9, 2, ink(rgb))
+            symbol(mut v, way, "f", match name { "heart" => "heart.fill", "hollow" => "heart", "pause" => "pause.fill", "plus" => "plus.circle", _ => "play.fill" }, box, size * 0.9, 2, ui.Color.from_rgb(rgb, 1.0))
         }
     }
 }
@@ -89,8 +93,8 @@ fn heart(mut v: ui.View<Msg>, look: Look, s: State, key: str, on: bool, box: f32
     let hot = !s.rolling && v.hover_within(v.scope_id().child(key))
     let label: str = if on { "Unlike" } else { "Like" }
     v.stack(key, ui.Box { w: px(box), h: px(box) }) { v =>
-        unseen(mut v, "b", label, ui.Style { corners: .Circle, bg: .Some(ui.Color.clear()), hover_bg: .Some(white(0.09)), pressed_bg: .Some(white(0.16)) }, msg)
-        sign(mut v, look, "i", if on { "heart" } else { "hollow" }, box, size, if on { if hot { BRIGHT } else { BLOOD } } else if hot { TEXT } else { DIM }, true)
+        unseen(mut v, "b", label, ui.Style { corners: .Circle, bg: .Some(ui.Color.clear()), hover_bg: .Some(s.sk().white(0.09)), pressed_bg: .Some(s.sk().white(0.16)) }, msg)
+        sign(mut v, s.sk(), look, "i", if on { "heart" } else { "hollow" }, box, size, if on { if hot { BRIGHT } else { BLOOD } } else if hot { TEXT } else { DIM }, true)
         v.decorative()
     }
     tip(mut v, label, hot)
@@ -100,8 +104,8 @@ fn heart(mut v: ui.View<Msg>, look: Look, s: State, key: str, on: bool, box: f32
 fn plus(mut v: ui.View<Msg>, look: Look, s: State, key: str, label: str, box: f32, size: f32, move msg: Msg) {
     let hot = !s.rolling && v.hover_within(v.scope_id().child(key))
     v.stack(key, ui.Box { w: px(box), h: px(box) }) { v =>
-        unseen(mut v, "b", label, ui.Style { corners: .Circle, bg: .Some(ui.Color.clear()), hover_bg: .Some(white(0.09)), pressed_bg: .Some(white(0.16)) }, msg)
-        sign(mut v, look, "i", "plus", box, size, if hot { TEXT } else { DIM }, true)
+        unseen(mut v, "b", label, ui.Style { corners: .Circle, bg: .Some(ui.Color.clear()), hover_bg: .Some(s.sk().white(0.09)), pressed_bg: .Some(s.sk().white(0.16)) }, msg)
+        sign(mut v, s.sk(), look, "i", "plus", box, size, if hot { TEXT } else { DIM }, true)
         v.decorative()
     }
     tip(mut v, label, hot)
@@ -118,7 +122,7 @@ fn bits(x: f32) -> u64 { std.f32.to_bits(x).to_u64() }
 /// What any part of the window may depend on. Everything that is done or told counts in `stirs`; what is left out there is
 /// here, or drawn apart from the parts that are replayed.
 fn State.window_stamp(s: State, look: Look) -> Vec<u64> {
-    [if s.rolling { s.roll * 2 + 1 } else { 0 }, (s.today_ms / 3_600_000).to_u64(), bits(look.k), s.stirs, s.lib.rev, s.browse_rev, look.covers.rev, bits(look.fade), bits(look.wide), s.playing, if s.play.on { 1 } else { 0 }, if s.play.loading { 1 } else { 0 }, bits(s.w), bits(s.h)]
+    [s.skin.id, if s.rolling { s.roll * 2 + 1 } else { 0 }, (s.today_ms / 3_600_000).to_u64(), bits(look.k), s.stirs, s.lib.rev, s.browse_rev, look.covers.rev, bits(look.fade), bits(look.wide), s.playing, if s.play.on { 1 } else { 0 }, if s.play.loading { 1 } else { 0 }, bits(s.w), bits(s.h)]
 }
 
 /// Whether parts of the window may be replayed: not while something is dragged, or a field is written in.
@@ -129,7 +133,7 @@ fn State.replays(s: State) -> bool {
 
 fn px(n: f32) -> ui.Sizing { .Fixed { pt: n } }
 
-fn type_of(size: f32, face: u8, rgb: u32) -> ui.Style { ui.Style { color: .Some(ink(rgb)), font: ui.Font.sized(size, face) } }
+fn type_of(sk: Skin, size: f32, face: u8, rgb: u32) -> ui.Style { ui.Style { color: .Some(sk.ink(rgb)), font: ui.Font.sized(size, face) } }
 
 /// The room beside and above the text of a field `h` high. The toolkit makes the caret and what is chosen as high as what is
 /// left: as high as the letters with what hangs below them.
@@ -205,11 +209,11 @@ fn unseen(mut v: ui.View<Msg>, key: str, label: str, st: ui.Style, move msg: Msg
 
 /// A button that is only a symbol. `still` while the page rolls: then nothing lights up under the pointer, and what is
 /// drawn doesn't depend on where that is.
-fn icon(mut v: ui.View<Msg>, way: Way, key: str, name: str, label: str, box: f32, size: f32, rgb: u32, move msg: Msg) {
+fn icon(mut v: ui.View<Msg>, sk: Skin, way: Way, key: str, name: str, label: str, box: f32, size: f32, rgb: u32, move msg: Msg) {
     let hot = (!way.still && v.hover_within(v.scope_id().child(key)))
     v.stack(key, ui.Box { w: px(box), h: px(box) }) { v =>
-        unseen(mut v, "b", label, ui.Style { corners: .Circle, bg: .Some(ui.Color.clear()), hover_bg: .Some(white(0.09)), pressed_bg: .Some(white(0.16)) }, msg)
-        symbol(mut v, way, "i", name, box, size, 2, ink(if !hot { rgb } else if rgb == BLOOD { BRIGHT } else { TEXT }))
+        unseen(mut v, "b", label, ui.Style { corners: .Circle, bg: .Some(ui.Color.clear()), hover_bg: .Some(sk.white(0.09)), pressed_bg: .Some(sk.white(0.16)) }, msg)
+        symbol(mut v, way, "i", name, box, size, 2, sk.ink(if !hot { rgb } else if rgb == BLOOD { BRIGHT } else { TEXT }))
         v.decorative()
     }
     tip(mut v, label, hot)
@@ -239,41 +243,41 @@ pub enum Lamp { Off, On }
 fn lamp(on: bool) -> Lamp { if on { .On } else { .Off } }
 
 /// The same with a dot under it while it is on.
-fn switch(mut v: ui.View<Msg>, way: Way, key: str, name: str, label: str, lit: Lamp, box: f32, size: f32, move msg: Msg) {
+fn switch(mut v: ui.View<Msg>, sk: Skin, way: Way, key: str, name: str, label: str, lit: Lamp, box: f32, size: f32, move msg: Msg) {
     let on = lit is .On
     v.stack(key, ui.Box { w: px(box), h: px(box) }) { v =>
-        icon(mut v, way, "b", name, label, box, size, if on { BLOOD } else { DIM }, msg)
+        icon(mut v, sk, way, "b", name, label, box, size, if on { BLOOD } else { DIM }, msg)
         if on {
             v.col("dot", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .End, pad: ui.Insets { left: 0.0, top: 0.0, right: 0.0, bottom: 1.0 } }) { v =>
                 v.decorative()
-                v.rect("d", ui.Box { w: px(4.0), h: px(4.0), style: v.style(ui.Style { corners: .Circle, bg: .Some(ink(BLOOD)) }) })
+                v.rect("d", ui.Box { w: px(4.0), h: px(4.0), style: v.style(ui.Style { corners: .Circle, bg: .Some(sk.ink(BLOOD)) }) })
             }
         }
     }
 }
 
 /// A pill with words in it.
-fn pill(mut v: ui.View<Msg>, key: str, label: str, symbol_name: str, strong: bool, move msg: Msg) {
-    let fg = if strong { 0xffffffu32 } else { TEXT }
+fn pill(mut v: ui.View<Msg>, sk: Skin, key: str, label: str, symbol_name: str, strong: bool, move msg: Msg) {
+    let fg = if strong { sk.on_accent() } else { sk.rgb(TEXT) }
     let st = v.style(ui.Style {
         corners: .Capsule
-        bg: .Some(if strong { ink(BLOOD) } else { white(0.09) })
-        hover_bg: .Some(if strong { ink(BRIGHT) } else { white(0.15) })
-        pressed_bg: .Some(if strong { ink(0xb80d24) } else { white(0.2) })
+        bg: .Some(if strong { sk.ink(BLOOD) } else { sk.white(0.09) })
+        hover_bg: .Some(if strong { sk.ink(BRIGHT) } else { sk.white(0.15) })
+        pressed_bg: .Some(if strong { sk.ink(0xb80d24) } else { sk.white(0.2) })
     })
     v.row(key, ui.Box { w: .Hug, h: px(36.0), gap: 8.0, align: .Center, pad: ui.Insets.xy(18.0, 0.0), style: st }) { v =>
         v.on_click(msg)
-        if !symbol_name.is_empty() { symbol(mut v, Way { still: false, k: 0.0 }, "i", symbol_name, 16.0, 13.0, 2, ink(fg)) }
-        v.text("t", label, v.style(type_of(14.5, HALF, fg)))
+        if !symbol_name.is_empty() { symbol(mut v, Way { still: false, k: 0.0 }, "i", symbol_name, 16.0, 13.0, 2, ui.Color.from_rgb(fg, 1.0)) }
+        v.text("t", label, v.style(ui.Style { color: .Some(ui.Color.from_rgb(fg, 1.0)), font: ui.Font.sized(14.5, HALF) }))
     }
 }
 
 /// A picture with round corners, or what stands for one that is missing or on its way.
-fn cover(mut v: ui.View<Msg>, look: Look, key: str, url: str, name: str, size: f32, radius: f32) {
+fn cover(mut v: ui.View<Msg>, sk: Skin, look: Look, key: str, url: str, name: str, size: f32, radius: f32) {
     if url == LIKED {
-        v.stack(key, ui.Box { w: px(size), h: px(size), style: v.style(ui.Style { radius, gradient: .Some(ui.Gradient { from: ink(BRIGHT), to: ink(0x4a0612), vertical: true }) }) }) { v =>
+        v.stack(key, ui.Box { w: px(size), h: px(size), style: v.style(ui.Style { radius, gradient: .Some(ui.Gradient { from: sk.ink(BRIGHT), to: sk.ink(0x4a0612), vertical: true }) }) }) { v =>
             v.decorative()
-            sign(mut v, look, "h", "heart", size, size * 0.42, 0xffffff, true)
+            sign(mut v, sk, look, "h", "heart", size, size * 0.42, 0xffffff, true)
         }
         return
     }
@@ -282,12 +286,12 @@ fn cover(mut v: ui.View<Msg>, look: Look, key: str, url: str, name: str, size: f
         let half = size * 0.5
         v.col(key, ui.Box { w: px(size), h: px(size), style: v.style(ui.Style { radius, clip_children: true }) }) { v =>
             v.decorative()
-            for i in 0u64..2 { v.row_ix(i, ui.Box { h: px(half) }) { v => for j in 0u64..2 { if i * 2 + j < four.len() { cover(mut v, look, ["l", "r"][j], four[i * 2 + j], name, half, 0.0) } } } }
+            for i in 0u64..2 { v.row_ix(i, ui.Box { h: px(half) }) { v => for j in 0u64..2 { if i * 2 + j < four.len() { cover(mut v, sk, look, ["l", "r"][j], four[i * 2 + j], name, half, 0.0) } } } }
         }
         return
     }
     let c = look.covers.get(url, size > 64.0)
-    let st = v.style(ui.Style { radius, clip_children: true, bg: .Some(ink(0x1d1617)) })
+    let st = v.style(ui.Style { radius, clip_children: true, bg: .Some(sk.ink(0x1d1617)) })
     v.stack(key, ui.Box { w: px(size), h: px(size), style: st }) { v =>
         v.decorative()
         if !c.is_none() {
@@ -298,7 +302,7 @@ fn cover(mut v: ui.View<Msg>, look: Look, key: str, url: str, name: str, size: f
             for i in 0..name.len() { n = (n * 31 + name.byte(i).to_u64()) % 997 }
             let deep = [0x5c0a18u32, 0x7a0d1f, 0x3d0a14, 0x8a1226, 0x4a1020, 0x2c0c12][n % 6]
             let lit = [0xc1122fu32, 0xe0383f, 0x8a1230, 0xd9502f, 0xa3123f, 0x7a1a24][n / 6 % 6]
-            v.rect("g", ui.Box { h: .Fill, style: v.style(ui.Style { gradient: .Some(ui.Gradient { from: ink(lit), to: ink(deep), vertical: true }) }) })
+            v.rect("g", ui.Box { h: .Fill, style: v.style(ui.Style { gradient: .Some(ui.Gradient { from: sk.ink(lit), to: sk.ink(deep), vertical: true }) }) })
             if size >= 32.0 {
                 let end = name.floor_char_boundary(std.num.min(4, name.len()))
                 let first: str = ""
@@ -306,12 +310,12 @@ fn cover(mut v: ui.View<Msg>, look: Look, key: str, url: str, name: str, size: f
                     if first.is_empty() { std.text.push_char(mut first, ch) }
                 }
                 v.col("c", ui.Box { h: .Fill, align: .Center, justify: .Center }) { v =>
-                    v.text("l", first, v.style(ui.Style { color: .Some(white(0.92)), font: ui.Font.aligned(size * 0.5, TITLES, .Center) }))
+                    v.text("l", first, v.style(ui.Style { color: .Some(sk.white(0.92)), font: ui.Font.aligned(size * 0.5, TITLES, .Center) }))
                 }
             }
         } else {
             v.col("c", ui.Box { h: .Fill, align: .Center, justify: .Center }) { v =>
-                symbol(mut v, look.way(), "n", "music.note", size * 0.5, size * 0.3, 1, white(0.12))
+                symbol(mut v, look.way(), "n", "music.note", size * 0.5, size * 0.3, 1, sk.white(0.12))
             }
         }
     }
@@ -321,14 +325,14 @@ fn cover(mut v: ui.View<Msg>, look: Look, key: str, url: str, name: str, size: f
 /// they are now, whatever `url` was when `uri` was told of.
 fn face(mut v: ui.View<Msg>, look: Look, s: State, uri: str, url: str, name: str, size: f32, radius: f32) {
     let now = if sort_of(uri) is .Playlist { look.covers.steady(uri, s.lib.art(uri, url), size > 128.0) } else { url.clone() }
-    cover(mut v, look, "c", now, name, size, radius)
+    cover(mut v, s.sk(), look, "c", now, name, size, radius)
 }
 
 /// A slider: a line with a round head that shows under the pointer. `at` is 0 to 1; `send` gets the same.
-fn slider(mut v: ui.View<Msg>, way: Way, key: str, label: str, at: f32, w: f32, send: f32 -> Msg) { slider_held(mut v, way, key, label, at, w) { x, _ => send(x) } }
+fn slider(mut v: ui.View<Msg>, sk: Skin, way: Way, key: str, label: str, at: f32, w: f32, send: f32 -> Msg) { slider_held(mut v, sk, way, key, label, at, w) { x, _ => send(x) } }
 
 /// The same for what moves the slider itself: `send` also hears whether it is still pulled.
-fn slider_held(mut v: ui.View<Msg>, way: Way, key: str, label: str, at: f32, w: f32, send: (f32, bool) -> Msg) {
+fn slider_held(mut v: ui.View<Msg>, sk: Skin, way: Way, key: str, label: str, at: f32, w: f32, send: (f32, bool) -> Msg) {
     let x = std.f32.clamp(at, 0.0, 1.0) * w
     let id = v.scope_id().child(key)
     let hot = (!way.still && v.hover_within(id))
@@ -340,13 +344,13 @@ fn slider_held(mut v: ui.View<Msg>, way: Way, key: str, label: str, at: f32, w: 
         v.on_key(.Right, ui.Mods {}, send(std.f32.min(at + 0.05, 1.0), false))
         v.row("t", ui.Box { h: .Fill, align: .Center }) { v =>
             v.decorative()
-            v.rect("on", ui.Box { w: px(x), h: px(4.0), style: v.style(ui.Style { corners: .Capsule, bg: .Some(ink(if hot { BLOOD } else { TEXT })) }) })
-            v.rect("off", ui.Box { w: .Fill, h: px(4.0), style: v.style(ui.Style { corners: .Capsule, bg: .Some(white(0.16)) }) })
+            v.rect("on", ui.Box { w: px(x), h: px(4.0), style: v.style(ui.Style { corners: .Capsule, bg: .Some(sk.ink(if hot { BLOOD } else { TEXT })) }) })
+            v.rect("off", ui.Box { w: .Fill, h: px(4.0), style: v.style(ui.Style { corners: .Capsule, bg: .Some(sk.white(0.16)) }) })
         }
         if hot {
             v.row("h", ui.Box { h: .Fill, align: .Center, pad: ui.Insets { left: std.f32.clamp(x - 6.0, 0.0, w - 12.0), top: 0.0, right: 0.0, bottom: 0.0 } }) { v =>
                 v.decorative()
-                v.rect("k", ui.Box { w: px(12.0), h: px(12.0), style: v.style(ui.Style { corners: .Circle, bg: .Some(ink(TEXT)) }) })
+                v.rect("k", ui.Box { w: px(12.0), h: px(12.0), style: v.style(ui.Style { corners: .Circle, bg: .Some(sk.ink(TEXT)) }) })
             }
         }
     }
