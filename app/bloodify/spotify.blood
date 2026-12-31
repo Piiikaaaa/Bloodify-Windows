@@ -7,8 +7,15 @@ pub enum ToLibrary {
     Errand(Errand)
     /// The window has let go of these lists, and of the songs with these addresses.
     Forget { lists: Vec<str>, songs: Vec<str> }
+    /// What plays here now, for Spotify Connect.
+    Here(Option<librespot.Playing>)
+    /// How loud it is here, in percent.
+    Loud(u32)
     Quit
 }
+
+/// The name this computer has in Spotify's list of devices.
+const DEVICE: str = "Bloodify"
 
 /// Songs that are read about in one go.
 const AT_ONCE: u64 = 300
@@ -20,6 +27,10 @@ priv struct Job { uri: str, rows: Vec<There>, marks: Vec<str>, at: u64 }
 
 struct Desk {
     config: librespot.Config
+    /// Spotify has shown this device as the one that plays.
+    was_active: bool = false
+    /// How loud it was last told to be here: a new session is told again.
+    loud: u32 = 100
     pending: Vec<ToLibrary> = []
     /// Everything read about songs so far.
     songs: Known = Known {}
@@ -215,8 +226,14 @@ priv fn Desk.serve(mut d: Desk, mut s: librespot.Session, inbox: std.sync.Channe
     let _ = news.try_send(.Offline(false))
     wake()
     s.listen()
+    d.was_active = false
+    if std.os.target() is .Windows { try {
+        s.volume_here(d.loud)?
+        s.appear(DEVICE)?
+    } catch { e => passed_over(e) } }
     d.pending.push(.Ask(.Library))
     let ticked = std.sys.Clock.now()
+    let heard: u64 = 0
     defer d.no_finding()
     loop {
         // Everything that waits, without waiting.
@@ -240,6 +257,10 @@ priv fn Desk.serve(mut d: Desk, mut s: librespot.Session, inbox: std.sync.Channe
                 let _ = news.try_send(.Offline(!up))
                 wake()
             }
+        }
+        // Often, so that what a phone asks for is done at once.
+        if now - heard > 200_000_000 {
+            heard = now
             for e in s.events() { d.changed(mut s, e, news) }
             if news.len() > 0 { wake() }
         }
@@ -251,6 +272,15 @@ priv fn Desk.serve(mut d: Desk, mut s: librespot.Session, inbox: std.sync.Channe
                 .Errand(e) => d.run(mut s, e, deck)
                 .Ask(a) => d.answer(mut s, a, news)
                 .Forget { lists, songs } => d.forget(lists, songs)
+                .Here(p) => {
+                    try { s.plays(p)? } catch { e => passed_over(e) }
+                    continue
+                }
+                .Loud(percent) => {
+                    d.loud = percent
+                    try { s.volume_here(percent)? } catch { e => passed_over(e) }
+                    continue
+                }
                 .Quit => {}
             }
             wake()
@@ -292,7 +322,7 @@ priv fn Desk.serve(mut d: Desk, mut s: librespot.Session, inbox: std.sync.Channe
                 continue
             }
         }
-        let m = inbox.recv_timeout(1_000_000_000)
+        let m = inbox.recv_timeout(200_000_000)
         if m is .Err(.Closed) { return .Quit }
         if move std.Result.ok(move m) is .Some(x) { d.pending.push(x) }
     }
@@ -377,12 +407,12 @@ priv fn Desk.no_finding(mut d: Desk) needs { librespot.Web } {
 }
 
 /// Of several such questions only the last still matters: the others are of a search or a song that was left.
-fn only_last(x: ToLibrary) -> u64 { match x { .Ask(.Find { .. }) => 1, .Ask(.Words(_)) => 2, .Ask(.Credits(_)) => 3, _ => 0 } }
+fn only_last(x: ToLibrary) -> u64 { match x { .Ask(.Find { .. }) => 1, .Ask(.Words(_)) => 2, .Ask(.Credits(_)) => 3, .Here(_) => 4, .Loud(_) => 5, _ => 0 } }
 
 /// What to do next: songs for the player first, then changes and questions in their order.
 priv fn Desk.pick(mut d: Desk) -> Option<ToLibrary> {
     if d.pending.is_empty() { return .None }
-    let seen: [bool; 4] = [false; 4]
+    let seen: [bool; 6] = [false; 6]
     let i = d.pending.len()
     while i > 0 {
         i -= 1
@@ -1098,8 +1128,87 @@ priv fn Desk.changed(mut d: Desk, mut s: librespot.Session, e: librespot.Event, 
         .Saved { uri, .. } => if uri.starts_with("spotify:track:") || uri.is_empty() {
             if !d.pending.any({ p => p is .Ask(.List(u)) && u == LIKED }) { d.pending.push(.Ask(.List(LIKED))) }
         } else { try { d.side(mut s, news)? } catch { x => passed_over(x) } }
-        .Devices | .Told(_) => {}
+        .Devices => {
+            let all = s.devices()
+            if all.any({ x => x.is_me && x.active }) { d.was_active = true } else if d.was_active && all.any({ x => x.active }) {
+                // Another device has taken over.
+                d.was_active = false
+                try { s.plays(.None)? } catch { x => passed_over(x) }
+                let _ = news.try_send(.Remote(.Taken))
+            }
+        }
+        .Told(c) => d.told(mut s, c, news)
     }
+}
+
+/// What another device asks for goes on to the window, which does the playing.
+priv fn Desk.told(mut d: Desk, mut s: librespot.Session, c: librespot.Command, news: std.sync.Channel<News>) needs { librespot.World } {
+    let r: Remote = match c {
+        .Pause => .Pause
+        .Resume => .Resume
+        .Next => .Next
+        .Previous => .Previous
+        .Seek(ms) => .Seek(ms)
+        .Shuffle(on) => .Shuffle(on)
+        .Repeat { all, one } => .Repeat { all, one }
+        .Volume(percent) => .Volume(percent)
+        .Queue(uri) => {
+            try { d.learn(mut s, [uri.clone()])? } catch { x => passed_over(x) }
+            .Queue(d.songs.get(uri) ?? strange_song(uri))
+        }
+        .Play { context, songs, song, index, at_ms } => {
+            try { d.asked_to_play(mut s, context, songs, song, index, at_ms)? } catch { x => {
+                passed_over(x)
+                return
+            } }
+        }
+    }
+    let _ = news.try_send(.Remote(r))
+}
+
+/// The songs that another device wants played here: those it named, or those of the list it named.
+priv fn Desk.asked_to_play(mut d: Desk, mut s: librespot.Session, context: str, named: Vec<str>, song: str, index: u64, at_ms: u64) -> Remote needs { librespot.World } fails { librespot.Error } {
+    let songs = named.clone()
+    let from = context.clone()
+    let name = ""
+    if context.starts_with("spotify:") && context.contains(":collection") {
+        from = LIKED.clone()
+        name = "Liked Songs"
+        songs = [r.uri.clone() for r in s.liked()?]
+    } else if context.starts_with("spotify:") && songs.len() < 2 {
+        // A list that can not be read still leaves the one song.
+        try {
+            let u = librespot.Uri.parse(context)?
+            match u.kind {
+                .Playlist => {
+                    let p = s.whole_playlist(u)?
+                    songs = [r.uri.clone() for r in p.rows]
+                }
+                .Album => {
+                    let a = s.album(u)?
+                    name = a.name.clone()
+                    songs = [x.text() for x in a.songs]
+                }
+                .Artist => {
+                    let a = s.artist(u)?
+                    name = a.name.clone()
+                    songs = [x.text() for x in a.popular]
+                }
+                _ => {}
+            }
+        } catch { x => passed_over(x) }
+    }
+    let at = if !song.is_empty() { songs.find_index({ x => x == song }) } else if index < songs.len() { Option.Some(index) } else { Option.Some(0u64) }
+    if at is .None {
+        songs = [song.clone()]
+        from = ""
+    }
+    let first = at ?? 0
+    // Not more than are read about in one go, from the chosen one on.
+    let some: Vec<str> = [songs[i].clone() for i in first..std.num.min(songs.len(), first + AT_ONCE)]
+    if some.is_empty() { fail librespot.Error.Garbled { doing: "playing what another device asked for", why: "no song" } }
+    d.learn(mut s, some.clone())?
+    .Play { from, name, songs: [d.songs.get(u) ?? strange_song(u) for u in some], at_ms }
 }
 
 priv fn unescaped(x: str) -> str {

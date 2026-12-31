@@ -529,6 +529,9 @@ pub struct State {
     pub ready: Option<(u64, u64)> = .None
     /// A list to play as soon as it is here, and whether mixed.
     pub when_here: Option<(str, bool)> = .None
+    /// What other devices were last told plays here, and how loud.
+    pub mirrored: Option<Mirrored> = .None
+    pub mirrored_volume: u32 = 101
     pub w: f32 = 1280.0
     pub h: f32 = 820.0
     pub focused: bool = true
@@ -596,9 +599,32 @@ pub enum Ask {
     Where { ticket: u64, songs: Vec<str> }
 }
 
+/// What another of the person's devices asks of this one, through Spotify Connect.
+@derive(bind.Pack)
+pub enum Remote {
+    Pause
+    Resume
+    Next
+    Previous
+    Seek(u64)
+    Shuffle(bool)
+    Repeat { all: bool, one: bool }
+    /// Percent.
+    Volume(u32)
+    Queue(Song)
+    /// `songs` of the list `from`, the first of them now.
+    Play { from: str, name: str, songs: Vec<Song>, at_ms: u64 }
+    /// Another device plays now.
+    Taken
+}
+
+/// What was last reported of the playing here.
+pub struct Mirrored { pub song: str, pub on: bool, pub loading: bool, pub shuffle: bool, pub repeat: Repeat, pub next: Vec<str> }
+
 /// What the library's thread answers.
 @derive(bind.Pack)
 pub enum News {
+    Remote(Remote)
     SignedIn { name: str }
     SignedOut
     SignInFailed(str)

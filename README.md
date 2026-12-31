@@ -44,6 +44,10 @@ Las capturas son de la versión original para Mac, con una biblioteca inventada.
 
 Spotify está cerrando a algunas cuentas la forma en que Bloodify obtiene las canciones. Si ves tu biblioteca pero no suenan, ve a **Settings › Soloist** y sigue los pasos: usa [Spotify Soloist](https://developer.spotify.com/documentation/soloist), un programa de Spotify que necesita una clave gratuita y Premium.
 
+## Controlar desde el móvil (Spotify Connect)
+
+Mientras Bloodify está abierto aparece en la lista de dispositivos de la app oficial de Spotify con el nombre **Bloodify**. Elígelo allí y podrás pausar, cambiar de canción, saltar a otro momento, mezclar, repetir, cambiar el volumen o poner una lista, y sonará en el PC. Los dos aparatos tienen que usar la misma cuenta. No funciona con archivos locales ni con Soloist. Jam todavía no está.
+
 ## Temas
 
 En **Settings → Personalisation → Choose a theme** está el tema **StarryNight** de

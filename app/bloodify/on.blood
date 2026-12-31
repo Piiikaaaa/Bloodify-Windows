@@ -1460,3 +1460,81 @@ priv fn State.choose_look(mut s: State, i: u64) {
     s.looks.at = i
     s.looks.trouble = ""
 }
+
+// Spotify Connect
+
+/// Does what another device asks.
+pub fn State.obey_remote(mut s: State, move r: Remote, mut cmds: ui.Cmds<Msg>) {
+    match move r {
+        .Pause => if s.play.on { s.toggle(mut cmds) }
+        .Resume => if !s.play.on && s.play.song is .Some(_) { s.toggle(mut cmds) }
+        .Next => s.skip(true, mut cmds)
+        .Previous => if s.play.at_ms > 3000 { s.seek(0) } else { s.back(mut cmds) }
+        .Seek(ms) => s.seek(ms)
+        .Shuffle(on) => {
+            s.queue.set_shuffle(on)
+            s.prepare()
+        }
+        .Repeat { all, one } => {
+            s.queue.repeat = if one { .One } else if all { .All } else { .Off }
+            s.prepare()
+        }
+        .Volume(percent) => {
+            s.volume = std.num.min(percent, 100).to_f32() / 100.0
+            s.muted = false
+            s.mirrored_volume = std.num.min(percent, 100)
+            s.tell_volume()
+        }
+        .Queue(song) => {
+            let n = s.lib.songs.put(song.clone())
+            s.queue.add([n])
+            s.prepare()
+        }
+        .Play { from, name, songs, at_ms } => {
+            let ns = [s.lib.songs.put(x.clone()) for x in songs]
+            if ns.is_empty() { return }
+            s.when_here = .None
+            s.queue.start(from, name, ns, .Some(0))
+            if s.queue.now is .Some(e) { s.start_at(e, at_ms, mut cmds) }
+        }
+        .Taken => {
+            if s.play.on { s.toggle(mut cmds) }
+            s.mirrored = .None
+        }
+    }
+}
+
+/// What other devices are to be told, when something of the playing here has changed: `.Some(.None)` that nothing of
+/// Spotify's plays here any more. `moved` says that the place in the song was just changed, `now_ms` is the time
+/// since 1970.
+pub fn State.mirror(mut s: State, moved: bool, now_ms: i64) -> Option<Option<librespot.Playing>> {
+    if s.playing == 0 && s.mirrored is .None { return .None }
+    // Nothing is taken from another device before something is played here.
+    if s.mirrored is .None && !s.play.on { return .None }
+    let uri = if s.song_now() is .Some(x) { x.uri.clone() } else { "" }
+    // A file of this computer, or a song that Soloist plays, which is a device of its own.
+    if s.solo.on || !uri.starts_with("spotify:") {
+        if s.mirrored is .None { return .None }
+        s.mirrored = .None
+        return Option.Some(.None)
+    }
+    let ms = if s.song_now() is .Some(x) { x.ms } else { 0 }
+    let next: Vec<str> = []
+    for list in [s.queue.mine.clone(), s.queue.rest.clone()] {
+        for e in list {
+            if next.len() >= 20 { break }
+            let u = s.lib.songs.get(e.song).uri.clone()
+            if u.starts_with("spotify:") { next.push(u) }
+        }
+    }
+    let on = s.play.on
+    let loading = s.play.loading
+    let shuffle = s.queue.shuffle
+    let repeat = s.queue.repeat
+    let same = if s.mirrored is .Some(m) { !moved && m.song == uri && m.on == on && m.loading == loading && m.shuffle == shuffle && m.repeat == repeat && m.next == next } else { false }
+    if same { return .None }
+    s.mirrored = .Some(Mirrored { song: uri.clone(), on, loading, shuffle, repeat, next: next.clone() })
+    let from = s.queue.from.clone()
+    let context = if from == LIKED { "spotify:collection:tracks" } else if from.starts_with("spotify:") { from } else { "" }
+    Option.Some(.Some(librespot.Playing { context, song: uri, ms, at_ms: s.play.at_ms, since_ms: now_ms, running: on && !loading, shuffle, repeat_all: repeat is .All, repeat_one: repeat is .One, next }))
+}

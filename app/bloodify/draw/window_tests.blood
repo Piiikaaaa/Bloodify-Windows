@@ -928,3 +928,35 @@ test "a theme is chosen, painted and remembered" {
     assert r.s.skin.id == 5
     r.turn(look, .Key { key: .Escape })
 }
+
+test "what another device asks is done, and it is told what plays here" {
+    let s = pretend_state()
+    let cmds = ui.Cmds.new<Msg>()
+    // Nothing is taken from another device while nothing plays here.
+    s.play.on = false
+    s.playing = 0
+    s.mirrored = .None
+    assert s.mirror(false, 1000) is .None
+    let songs: Vec<Song> = [s.lib.songs.get(0).to_owned(), s.lib.songs.get(1).to_owned()]
+    let first = songs[0].uri.clone()
+    s.obey_remote(.Play { from: "spotify:album:x", name: "X", songs, at_ms: 5000 }, mut cmds)
+    assert s.play.on && s.play.at_ms == 5000
+    assert s.mirror(true, 1000) is .Some(.Some(p)) && p.song == first && p.context == "spotify:album:x" && p.at_ms == 5000
+    // Told once, then only what changes.
+    assert s.mirror(false, 2000) is .None
+    s.obey_remote(.Pause, mut cmds)
+    assert !s.play.on
+    s.obey_remote(.Pause, mut cmds)
+    assert !s.play.on
+    assert s.mirror(false, 3000) is .Some(.Some(q)) && !q.running
+    s.obey_remote(.Resume, mut cmds)
+    assert s.play.on
+    s.obey_remote(.Seek(9000), mut cmds)
+    assert s.play.at_ms == 9000
+    s.obey_remote(.Volume(40), mut cmds)
+    assert s.volume > 0.39 && s.volume < 0.41
+    // Another device takes over: this one stops and keeps quiet.
+    s.obey_remote(.Taken, mut cmds)
+    assert !s.play.on && s.mirrored is .None
+    assert s.mirror(false, 4000) is .None
+}

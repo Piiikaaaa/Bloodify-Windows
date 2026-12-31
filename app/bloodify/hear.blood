@@ -24,6 +24,7 @@ pub fn State.news(mut s: State, move n: News, mut cmds: ui.Cmds<Msg>) {
 
 priv fn State.learn(mut s: State, move n: News, mut cmds: ui.Cmds<Msg>) {
     match move n {
+        .Remote(r) => s.obey_remote(move r, mut cmds)
         .SignedIn { name } => {
             let of = number_of(name)
             if !s.in_panel && !s.solo.done && s.keys_for != of && s.told_for != of { s.asks.push(.TryKeys) }

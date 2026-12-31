@@ -375,6 +375,14 @@ priv fn window_loop(
         if s.asks.any({ a => a is .Library }) { look.covers.forget_missing() }
         s.for_solo(solo, mut l.solo_nth)
         now.with { mut x => x.solo = s.solo.now }
+        // For Spotify Connect: asked before the orders go to the player.
+        let moved = s.orders.any({ o => o is .Seek(_) | .Play { .. } })
+        if s.mirror(moved, std.time.wall_ns() / 1_000_000) is .Some(p) { let _ = library.try_send(.Here(p)) }
+        let loud: u32 = if s.muted { 0 } else { (s.volume * 100.0 + 0.5).to_u32() }
+        if loud != s.mirrored_volume {
+            s.mirrored_volume = loud
+            let _ = library.try_send(.Loud(loud))
+        }
         if mode.lag > 0 { l.hands.pass(mut s, library, late, chores) } else { l.hands.pass(mut s, library, deck, chores) }
         for w in std.mem.replace(mut s.wishes, []) {
             if mode.quiet && !(w is .WatchKey | .PasteKey) { continue }
