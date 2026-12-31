@@ -259,6 +259,35 @@ pub fn Queue.set_shuffle(mut q: Queue, on: bool) {
 
 pub fn Queue.clear(mut q: Queue) { q.mine = [] }
 
+/// The line and the rest as another device has them now: `songs` of the list take the place of the first `old` of the
+/// rest, or leave the rest alone where `old` is none. A song that stays keeps its key.
+pub fn Queue.arrange(mut q: Queue, line: Vec<u32>, songs: Vec<u32>, old: Option<u64>) {
+    let had = q.mine.clone()
+    had.append_copy(q.rest)
+    let used: Set<u64> = Set.new()
+    let mine: Vec<Entry> = []
+    for s in line { mine.push(q.kept(had, mut used, s, true)) }
+    q.mine = mine
+    let .Some(n) = old else { return }
+    let rest: Vec<Entry> = []
+    for s in songs { rest.push(q.kept(had, mut used, s, false)) }
+    for i in std.num.min(n, q.rest.len())..q.rest.len() { if !used.contains(q.rest[i].key) { rest.push(q.rest[i]) } }
+    q.rest = rest
+}
+
+priv fn Queue.kept(mut q: Queue, had: Vec<Entry>, mut used: Set<u64>, song: u32, mine: bool) -> Entry {
+    for e in had {
+        if e.song == song && !used.contains(e.key) {
+            let _ = used.insert(e.key)
+            let k = e
+            k.mine = mine
+            return k
+        }
+    }
+    let place = if mine { 0 } else { q.context.find_index({ x => x == song }) ?? NOWHERE }
+    q.entry(song, place, mine)
+}
+
 /// Songs in line.
 pub fn Queue.len(q: Queue) -> u64 { q.mine.len() + q.rest.len() }
 

@@ -85,6 +85,13 @@ priv fn State.happen(mut s: State, move m: Msg, mut cmds: ui.Cmds<Msg>) {
         .Open(on) => s.open(on, mut cmds)
         .PlayList { uri, mixed } => s.play_list(uri, .None, mixed, mut cmds)
         .Toggle => s.toggle(mut cmds)
+        // A Jam plays on whatever device plays, so something has to play here first.
+        .JamStart => if s.mirrored is .None { s.say("Play a song here first, then start the Jam", .Plain, mut cmds) } else { s.asks.push(.JamStart) }
+        .JamCopy => if s.jam is .Some((_, link, _)) {
+            s.wishes.push(.Copy(link.clone()))
+            s.say("Invite link copied", .Plain, mut cmds)
+        }
+        .JamEnd => if s.jam is .Some((id, _, _)) { s.asks.push(.JamEnd(id.clone())) }
         .Next => s.skip(true, mut cmds)
         .Previous => {
             if s.play.at_ms > 3000 { s.seek(0) } else { s.back(mut cmds) }
@@ -1463,6 +1470,9 @@ priv fn State.choose_look(mut s: State, i: u64) {
 
 // Spotify Connect
 
+/// How many of the songs to come other devices are told.
+const TOLD: u64 = 50
+
 /// Does what another device asks.
 pub fn State.obey_remote(mut s: State, move r: Remote, mut cmds: ui.Cmds<Msg>) {
     match move r {
@@ -1501,6 +1511,32 @@ pub fn State.obey_remote(mut s: State, move r: Remote, mut cmds: ui.Cmds<Msg>) {
             if s.play.on { s.toggle(mut cmds) }
             s.mirrored = .None
         }
+        .JamMode(on) => s.jam_on = on
+        .Upcoming { from, song, at_ms, queued, rest } => {
+            let line = [s.lib.songs.put(x.clone()) for x in queued]
+            let after = [s.lib.songs.put(x.clone()) for x in rest]
+            if song is .Some(x) {
+                let here = if s.song_now() is .Some(n) { n.uri.clone() } else { "" }
+                if x.uri != here {
+                    // Another song than the one here: it starts, with the line and the list as told.
+                    let n = s.lib.songs.put(x.clone())
+                    let all: Vec<u32> = [n]
+                    all.append_copy(after)
+                    s.when_here = .None
+                    s.queue.start(from, "Jam", all, .Some(0))
+                    s.queue.mine = []
+                    s.queue.add(line)
+                    if s.queue.now is .Some(e) { s.start_at(e, at_ms, mut cmds) }
+                    return
+                }
+            }
+            // The same song goes on; only what comes after it changes. What the other side was not told stays.
+            let told = if s.mirrored is .Some(m) { m.rest_told } else { 0 }
+            // A Jam names the list in its own order, which says nothing about a mixed one.
+            let old: Option<u64> = if song is .None { .Some(told) } else if after.is_empty() || s.queue.shuffle { .None } else { .Some(after.len()) }
+            s.queue.arrange(line, after, old)
+            s.prepare()
+        }
     }
 }
 
@@ -1520,21 +1556,33 @@ pub fn State.mirror(mut s: State, moved: bool, now_ms: i64) -> Option<Option<lib
     }
     let ms = if s.song_now() is .Some(x) { x.ms } else { 0 }
     let next: Vec<str> = []
-    for list in [s.queue.mine.clone(), s.queue.rest.clone()] {
-        for e in list {
-            if next.len() >= 20 { break }
-            let u = s.lib.songs.get(e.song).uri.clone()
-            if u.starts_with("spotify:") { next.push(u) }
-        }
+    let uids: Vec<str> = []
+    let queued: u64 = 0
+    let rest_told: u64 = 0
+    for e in s.queue.mine.clone() {
+        if next.len() >= TOLD { break }
+        let u = s.lib.songs.get(e.song).uri.clone()
+        if !u.starts_with("spotify:") { continue }
+        next.push(u)
+        uids.push("b${e.key}")
+        queued += 1
+    }
+    for e in s.queue.rest.clone() {
+        if next.len() >= TOLD { break }
+        rest_told += 1
+        let u = s.lib.songs.get(e.song).uri.clone()
+        if !u.starts_with("spotify:") { continue }
+        next.push(u)
+        uids.push("b${e.key}")
     }
     let on = s.play.on
     let loading = s.play.loading
     let shuffle = s.queue.shuffle
     let repeat = s.queue.repeat
-    let same = if s.mirrored is .Some(m) { !moved && m.song == uri && m.on == on && m.loading == loading && m.shuffle == shuffle && m.repeat == repeat && m.next == next } else { false }
+    let same = if s.mirrored is .Some(m) { !moved && m.song == uri && m.on == on && m.loading == loading && m.shuffle == shuffle && m.repeat == repeat && m.next == next && m.queued == queued && m.jam == s.jam_on } else { false }
     if same { return .None }
-    s.mirrored = .Some(Mirrored { song: uri.clone(), on, loading, shuffle, repeat, next: next.clone() })
+    s.mirrored = .Some(Mirrored { song: uri.clone(), on, loading, shuffle, repeat, next: next.clone(), queued, rest_told, jam: s.jam_on })
     let from = s.queue.from.clone()
     let context = if from == LIKED { "spotify:collection:tracks" } else if from.starts_with("spotify:") { from } else { "" }
-    Option.Some(.Some(librespot.Playing { context, song: uri, ms, at_ms: s.play.at_ms, since_ms: now_ms, running: on && !loading, shuffle, repeat_all: repeat is .All, repeat_one: repeat is .One, next }))
+    Option.Some(.Some(librespot.Playing { context, song: uri, ms, at_ms: s.play.at_ms, since_ms: now_ms, running: on && !loading, shuffle, repeat_all: repeat is .All, repeat_one: repeat is .One, next, uids, queued, jam: s.jam_on, uid: if s.queue.now is .Some(e) { "b${e.key}" } else { "" } }))
 }

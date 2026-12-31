@@ -31,6 +31,9 @@ pub enum Spot {
 
 pub enum Msg {
     Nothing
+    JamStart
+    JamCopy
+    JamEnd
     /// Once a second while a song is loading.
     Waited
     HaltAgain
@@ -532,6 +535,9 @@ pub struct State {
     /// What other devices were last told plays here, and how loud.
     pub mirrored: Option<Mirrored> = .None
     pub mirrored_volume: u32 = 101
+    /// The Jam: its id, the link others join with and how many are in it.
+    pub jam: Option<(str, str, u64)> = .None
+    pub jam_on: bool = false
     pub w: f32 = 1280.0
     pub h: f32 = 820.0
     pub focused: bool = true
@@ -595,6 +601,8 @@ pub enum Ask {
     TryKeys
     /// How much the kept songs take, after clearing them or not.
     Kept { clear: bool }
+    JamStart
+    JamEnd(str)
     /// In which of the person's playlists these songs are.
     Where { ticket: u64, songs: Vec<str> }
 }
@@ -616,15 +624,22 @@ pub enum Remote {
     Play { from: str, name: str, songs: Vec<Song>, at_ms: u64 }
     /// Another device plays now.
     Taken
+    /// A Jam began or ended on this device.
+    JamMode(bool)
+    /// As `librespot.Command.Upcoming`.
+    Upcoming { from: str, song: Option<Song>, at_ms: u64, queued: Vec<Song>, rest: Vec<Song> }
 }
 
 /// What was last reported of the playing here.
-pub struct Mirrored { pub song: str, pub on: bool, pub loading: bool, pub shuffle: bool, pub repeat: Repeat, pub next: Vec<str> }
+pub struct Mirrored { pub song: str, pub on: bool, pub loading: bool, pub shuffle: bool, pub repeat: Repeat, pub next: Vec<str>, pub queued: u64, pub rest_told: u64, pub jam: bool }
 
 /// What the library's thread answers.
 @derive(bind.Pack)
 pub enum News {
     Remote(Remote)
+    /// The Jam this account is in; an empty `id` when there is none.
+    Jam { id: str, link: str, members: u64, asked: bool }
+    JamFailed(str)
     SignedIn { name: str }
     SignedOut
     SignInFailed(str)

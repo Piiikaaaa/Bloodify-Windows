@@ -104,6 +104,16 @@ fn draw_queue(mut v: ui.View<Msg>, look: Look, s: State) {
             v.spacer("s", .Fill, px(std.f32.max(18.0 - off, 0.0)))
             if off < 18.0 + 24.0 { line(mut v, "now", "Now playing", .Fill, type_of(s.sk(), 15.5, HALF, TEXT)) }
         }
+        // Jam: others join with Spotify's own app and put songs in line.
+        if s.who is .In { .. } && off < 18.0 {
+            at_y(mut v, "jam", 14.0 - off, 26.0) { v =>
+                v.spacer("s", .Fill, px(1.0))
+                if s.jam is .Some((_, _, n)) {
+                    pill_small(mut v, s.sk(), "copy", "Jam ($n): copy link", .JamCopy)
+                    pill_small(mut v, s.sk(), "end", "End", .JamEnd)
+                } else { pill_small(mut v, s.sk(), "start", "Start a Jam", .JamStart) }
+            }
+        }
         if s.song_now() is .Some(song) && off < LINE_TOP {
             at_y(mut v, "nowrow", 48.0 - off, 64.0) { v =>
                 cover(mut v, s.sk(), look, "c", song.cover, song.album, 56.0, 6.0)

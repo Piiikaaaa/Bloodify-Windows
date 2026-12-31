@@ -46,7 +46,11 @@ Spotify está cerrando a algunas cuentas la forma en que Bloodify obtiene las ca
 
 ## Controlar desde el móvil (Spotify Connect)
 
-Mientras Bloodify está abierto aparece en la lista de dispositivos de la app oficial de Spotify con el nombre **Bloodify**. Elígelo allí y podrás pausar, cambiar de canción, saltar a otro momento, mezclar, repetir, cambiar el volumen o poner una lista, y sonará en el PC. Los dos aparatos tienen que usar la misma cuenta. No funciona con archivos locales ni con Soloist. Jam todavía no está.
+Mientras Bloodify está abierto aparece en la lista de dispositivos de la app oficial de Spotify con el nombre **Bloodify**. Elígelo allí y podrás pausar, cambiar de canción, saltar a otro momento, mezclar, repetir, cambiar el volumen o poner una lista, y sonará en el PC. Los dos aparatos tienen que usar la misma cuenta. No funciona con archivos locales ni con Soloist.
+
+## Jam
+
+Pon una canción, abre la cola y pulsa **Start a Jam**: el enlace de invitación se copia al portapapeles. Tus amigos lo abren con la app oficial de Spotify y pueden añadir canciones, que suenan en tu PC. **End** la termina. Hace falta Spotify Premium. Spotify no publica cómo funciona Jam, así que puede dejar de funcionar si lo cambia. Unirse desde Bloodify a la Jam de otra persona todavía no está.
 
 ## Temas
 

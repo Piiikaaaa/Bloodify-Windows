@@ -960,3 +960,24 @@ test "what another device asks is done, and it is told what plays here" {
     assert !s.play.on && s.mirrored is .None
     assert s.mirror(false, 4000) is .None
 }
+
+test "a Jam rearranges what comes without starting the song anew" {
+    let s = pretend_state()
+    let cmds = ui.Cmds.new<Msg>()
+    s.playing = 0
+    let songs: Vec<Song> = [s.lib.songs.get(0).to_owned(), s.lib.songs.get(1).to_owned(), s.lib.songs.get(2).to_owned()]
+    s.obey_remote(.Play { from: "spotify:album:x", name: "X", songs, at_ms: 0 }, mut cmds)
+    let now = s.queue.now
+    let orders = s.orders.len()
+    let playing = s.playing
+    s.obey_remote(.Upcoming { from: "", song: .Some(s.lib.songs.get(0).to_owned()), at_ms: 9000, queued: [s.lib.songs.get(3).to_owned()], rest: [s.lib.songs.get(2).to_owned(), s.lib.songs.get(1).to_owned()] }, mut cmds)
+    assert s.playing == playing && s.queue.now == now
+    assert s.queue.mine.len() == 1 && s.queue.rest.len() == 2
+    assert s.lib.songs.get(s.queue.rest[0].song).uri == s.lib.songs.get(2).uri
+    assert s.mirror(false, 1000) is .Some(.Some(p)) && p.queued == 1 && p.next.len() == 3 && p.uids.len() == 3
+    // Nothing is told while nothing changes.
+    assert s.mirror(false, 2000) is .None
+    s.obey_remote(.JamMode(true), mut cmds)
+    assert s.mirror(false, 3000) is .Some(.Some(j)) && j.jam
+    assert orders <= s.orders.len()
+}

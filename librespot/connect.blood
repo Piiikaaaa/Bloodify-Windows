@@ -30,6 +30,12 @@ pub struct Playing {
     pub repeat_one: bool = false
     /// The songs that come next.
     pub next: Vec<str> = []
+    /// Names for this entry and for those of `next`, which stay when they move.
+    pub uid: str = ""
+    pub uids: Vec<str> = []
+    /// How many at the start of `next` were put in line by someone.
+    pub queued: u64 = 0
+    pub jam: bool = false
 }
 
 /// What a device can be told.
@@ -47,6 +53,11 @@ pub enum Command {
     Queue(str)
     /// Percent.
     Volume(u32)
+    /// A Jam began or ended here.
+    Jam(bool)
+    /// The songs to come are these now; `song` plays, or "" when only the line changed. `queued` were put in line,
+    /// `rest` follow from the list; empty `rest` leaves the list as it is.
+    Upcoming { context: str, song: str, at_ms: u64, queued: Vec<str>, rest: Vec<str> }
 }
 
 priv struct Cluster { priv active: str = "", priv devices: Vec<Device> = [], priv playing: Option<Playing> = .None }
@@ -211,9 +222,16 @@ priv fn state_message(me: Me, device: str, reason: Reason, now: u64) -> Vec<u8> 
     w.finish()
 }
 
-priv fn provided(uri: str, context: str) -> Vec<u8> {
+priv fn provided(uri: str, context: str, uid: str = "", queued: bool = false) -> Vec<u8> {
     let w = proto.Writer.new()
     w.string(1, uri)
+    w.string(2, uid)
+    if queued {
+        let e = proto.Writer.new()
+        e.present_string(1, "is_queued")
+        e.present_string(2, "true")
+        w.message(3, e.view_of())
+    }
     if !context.is_empty() {
         for k in ["context_uri", "entity_uri"] {
             let e = proto.Writer.new()
@@ -222,7 +240,7 @@ priv fn provided(uri: str, context: str) -> Vec<u8> {
             w.message(3, e.view_of())
         }
     }
-    w.string(6, "context")
+    w.string(6, if queued { "queue" } else { "context" })
     w.finish()
 }
 
@@ -245,7 +263,7 @@ priv fn player_message(me: Me) -> Vec<u8> {
     origin.string(1, "blood-music")
     w.message(5, origin.view_of())
     w.message(6, [])
-    w.message(7, provided(p.song, p.context))
+    w.message(7, provided(p.song, p.context, p.uid))
     w.string(8, me.play_id)
     w.double(9, if p.running { 1.0 } else { 0.0 })
     w.int64(10, p.at_ms.to_i64())
@@ -258,13 +276,19 @@ priv fn player_message(me: Me) -> Vec<u8> {
     o.bool(1, p.shuffle)
     o.bool(2, p.repeat_all)
     o.bool(3, p.repeat_one)
+    if p.jam {
+        let mode = proto.Writer.new()
+        mode.present_string(1, "jam")
+        mode.present_string(2, "on")
+        o.message(5, mode.view_of())
+    }
     w.message(16, o.view_of())
     let no = proto.Writer.new()
     if p.running { no.present_string(2, "not_paused") } else { no.present_string(1, "not_playing") }
     w.message(17, no.view_of())
     w.message(18, [])
     // More than 80 are too many for the web player.
-    for i in 0..std.num.min(p.next.len(), 80) { w.message(20, provided(p.next[i], p.context)) }
+    for i in 0..std.num.min(p.next.len(), 80) { w.message(20, provided(p.next[i], p.context, if i < p.uids.len() { p.uids[i] } else { "" }, i < p.queued)) }
     w.string(23, me.session_id)
     w.finish()
 }
@@ -303,16 +327,89 @@ priv fn read_command(v: std.json.Value, mut me: Me) -> Option<Command> {
         "set_shuffling_context" => .Some(.Shuffle(flag_at(c, "value"))),
         "set_repeating_context" => .Some(.Repeat { all: flag_at(c, "value"), one: false }),
         "set_repeating_track" => .Some(.Repeat { all: false, one: flag_at(c, "value") }),
-        "set_options" => if dig(c, "shuffling_context") is .Some(_) { .Some(.Shuffle(flag_at(c, "shuffling_context"))) } else { .Some(.Repeat { all: flag_at(c, "repeating_context"), one: flag_at(c, "repeating_track") }) },
+        // A Jam is switched on and off with nothing but its mode.
+        "set_options" => if dig(c, "shuffling_context") is .Some(_) { .Some(.Shuffle(flag_at(c, "shuffling_context"))) } else if dig(c, "repeating_context") is .Some(_) || dig(c, "repeating_track") is .Some(_) { .Some(.Repeat { all: flag_at(c, "repeating_context"), one: flag_at(c, "repeating_track") }) } else if dig(c, "modes/jam") is .Some(_) { .Some(.Jam(text_at(c, "modes/jam") == "on")) } else { .None },
+        "set_queue" => .Some(read_line(c)),
         "add_to_queue" => .Some(.Queue(text_at(c, "track/uri"))),
         "play" => {
             let songs: Vec<str> = []
             for i in 0..count_at(c, "context/pages") { for k in 0..count_at(c, "context/pages/$i/tracks") { songs.push(text_at(c, "context/pages/$i/tracks/$k/uri")) } }
             .Some(.Play { context: text_at(c, "context/uri"), songs, song: text_at(c, "options/skip_to/track_uri"), index: number_at(c, "options/skip_to/track_index"), at_ms: number_at(c, "options/seek_to") })
         },
-        "transfer" => read_transfer(std.enc.base64_decode_vec(text_at(c, "data"), .Standard) ?? []) ?? .None,
+        "transfer" => {
+            let data = std.enc.base64_decode_vec(text_at(c, "data"), .Standard) ?? []
+            // A Jam tells of every change by handing over the whole of it, which must not start the song anew.
+            if me.last_from.starts_with("social-connect-") && text_at(c, "options/retain_session") == "retain_original" { read_jam_edit(data) ?? .None } else { read_transfer(data) ?? .None }
+        },
         _ => .None,
     }
+}
+
+priv fn a_song(uri: str) -> bool { uri.starts_with("spotify:track:") || uri.starts_with("spotify:episode:") }
+
+/// The line as another device has arranged it.
+priv fn read_line(c: std.json.Value) -> Command {
+    let queued: Vec<str> = []
+    let rest: Vec<str> = []
+    for i in 0..count_at(c, "next_tracks") {
+        let uri = text_at(c, "next_tracks/$i/uri")
+        // What comes after this mark is the same list once more.
+        if uri == "spotify:delimiter" { break }
+        if !a_song(uri) { continue }
+        if text_at(c, "next_tracks/$i/provider") == "queue" || text_at(c, "next_tracks/$i/metadata/is_queued") == "true" { queued.push(uri) } else { rest.push(uri) }
+    }
+    .Upcoming { context: "", song: "", at_ms: 0, queued, rest }
+}
+
+/// ContextTrack: its address and its name in the list.
+priv fn track_of(t: [u8]) -> (str, str) fails { Error } {
+    let uri = words(deep(t, [1], DOING_DEVICES)?)
+    if uri.is_empty() { if Id.from_bytes(deep(t, [3], DOING_DEVICES)?) is .Some(id) { uri = (Uri { kind: .Track, id }).text() } }
+    (uri, words(deep(t, [2], DOING_DEVICES)?))
+}
+
+/// The TransferState that a Jam sends after a change: what plays, the line, and the list it comes from.
+priv fn read_jam_edit(b: [u8]) -> Option<Command> fails { Error } {
+    let (song, uid) = track_of(deep(b, [2, 5], DOING_DEVICES)?)?
+    if song.is_empty() { return .None }
+    let at: u64 = 0
+    for p in parts(deep(b, [2], DOING_DEVICES)?, DOING_DEVICES)? { if p.n == 2 { at = p.value } }
+    let line = deep(b, [4], DOING_DEVICES)?
+    let queued: Vec<str> = []
+    let from_line = false
+    for p in parts(line, DOING_DEVICES)? {
+        if p.n == 2 { from_line = p.value != 0 }
+        if p.n == 1 {
+            let (u, _) = track_of(cut(line, p))?
+            if a_song(u) { queued.push(u) }
+        }
+    }
+    // While the line plays, its first entry is the song itself.
+    if from_line && queued.len() > 0 && queued[0] == song { let _ = (try queued.remove(0)).ok() }
+    let context = deep(b, [3, 2], DOING_DEVICES)?
+    let resume = words(deep(b, [3, 3], DOING_DEVICES)?)
+    let rest: Vec<str> = []
+    let found = false
+    for page in parts(context, DOING_DEVICES)? {
+        if page.n != 5 { continue }
+        let pb = cut(context, page)
+        for t in parts(pb, DOING_DEVICES)? {
+            if t.n != 4 { continue }
+            let (u, id) = track_of(cut(pb, t))?
+            if found {
+                if a_song(u) && rest.len() < 200 { rest.push(u) }
+                continue
+            }
+            // From where the line gives way to the list again, or after the song that plays.
+            if from_line && !resume.is_empty() {
+                if id == resume {
+                    found = true
+                    if a_song(u) { rest.push(u) }
+                }
+            } else if (!uid.is_empty() && id == uid) || u == song { found = true }
+        }
+    }
+    .Some(.Upcoming { context: words(deep(context, [1], DOING_DEVICES)?), song, at_ms: at, queued, rest })
 }
 
 /// TransferState: play on here what played there.
@@ -348,7 +445,7 @@ pub fn Session.tell_device(mut s: Session, to: str, c: Command) needs { World } 
         .Shuffle(on) => "\"endpoint\":\"set_shuffling_context\",\"value\":$on",
         .Repeat { all, one } => "\"endpoint\":\"set_options\",\"repeating_context\":$all,\"repeating_track\":$one",
         .Queue(uri) => "\"endpoint\":\"add_to_queue\",\"track\":{\"uri\":${quoted(uri)}}",
-        .Volume(_) => "",
+        .Volume(_) | .Jam(_) | .Upcoming { .. } => "",
         .Play { context, songs, song, index, at_ms } => {
             // A list without an address must not have an empty one: librespot, for one, would look for that.
             let where = if context.is_empty() {
@@ -369,4 +466,35 @@ priv fn steer(mut s: Session, method: str, path: str, body: str) needs { World }
         .Done(_) => {},
         .Unsure(e) => fail e.clone(),
     }
+}
+
+priv fn a_track(uri: str, uid: str) -> Vec<u8> {
+    let w = proto.Writer.new()
+    w.string(1, uri)
+    w.string(2, uid)
+    w.finish()
+}
+
+test "a Jam's change names the song, the line and what follows; a phone's line too" {
+    let page = proto.Writer.new()
+    for (u, id) in [("spotify:track:a", "u0"), ("spotify:track:b", "u1"), ("spotify:track:c", "u2")] { page.message(4, a_track(u.clone(), id.clone())) }
+    let context = proto.Writer.new()
+    context.string(1, "spotify:playlist:x")
+    context.message(5, page.view_of())
+    let session = proto.Writer.new()
+    session.message(2, context.view_of())
+    let playback = proto.Writer.new()
+    playback.int32(2, 1000)
+    playback.message(5, a_track("spotify:track:a", "u0"))
+    let line = proto.Writer.new()
+    line.message(1, a_track("spotify:track:q", "q0"))
+    let all = proto.Writer.new()
+    all.message(2, playback.view_of())
+    all.message(3, session.view_of())
+    all.message(4, line.view_of())
+    let data = all.finish()
+    let edit = read_jam_edit(data) ?? .None
+    assert edit is .Some(.Upcoming { context: c, song, at_ms, queued, rest }) && c == "spotify:playlist:x" && song == "spotify:track:a" && at_ms == 1000 && queued == ["spotify:track:q"] && rest == ["spotify:track:b", "spotify:track:c"]
+    let v = std.json.Value.parse_bytes(std.bytes.of_str("{\"next_tracks\":[{\"uri\":\"spotify:track:q\",\"provider\":\"queue\"},{\"uri\":\"spotify:track:b\",\"provider\":\"context\"},{\"uri\":\"spotify:delimiter\"},{\"uri\":\"spotify:track:a\"}]}")) ?? .Null
+    assert read_line(v) is .Upcoming { queued, rest, .. } && queued == ["spotify:track:q"] && rest == ["spotify:track:b"]
 }

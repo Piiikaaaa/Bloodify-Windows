@@ -1,0 +1,39 @@
+/// Jam: others listen along and put songs in line, with Spotify's own apps. Spotify doesn't publish how this goes.
+namespace librespot
+
+priv const DOING_JAM: str = "speaking to the Jam"
+
+/// The Jam this account is in.
+pub struct Jam {
+    pub id: str
+    /// What others open to join.
+    pub link: str
+    /// How many are in it, this account too.
+    pub members: u64
+}
+
+priv fn read_jam(b: [u8]) -> Jam fails { Error } {
+    let v = std.json.Value.parse_bytes(b) ?? .Null
+    let id = text_at(v, "session_id")
+    let token = text_at(v, "join_session_token")
+    if id.is_empty() || token.is_empty() { fail Error.Garbled { doing: DOING_JAM, why: "no Jam in the answer" } }
+    let url = text_at(v, "join_session_url")
+    let link = if url.starts_with("https://") { url } else { "https://open.spotify.com/socialsession/$token" }
+    Jam { id, link, members: count_at(v, "session_members") }
+}
+
+/// Starts a Jam on this device, or tells of the one the account is in already.
+pub fn Session.jam_start(mut s: Session) -> Jam needs { World } fails { Error } {
+    let path = "/social-connect/v2/sessions/current_or_new?local_device_id=${s.device}&type=REMOTE&activate=true"
+    read_jam(ask(mut s, Ask { path, accept: "application/json", extras: false, doing: DOING_JAM })?)?
+}
+
+/// The Jam as it is now; fails when there is none any more.
+pub fn Session.jam_now(mut s: Session) -> Jam needs { World } fails { Error } {
+    read_jam(ask(mut s, Ask { path: "/social-connect/v2/sessions/current", accept: "application/json", extras: false, doing: DOING_JAM })?)?
+}
+
+/// Leaves the Jam, which ends it for all when it is one's own.
+pub fn Session.jam_end(mut s: Session, id: str) needs { World } fails { Error } {
+    let _ = ask(mut s, Ask { method: "DELETE", path: "/social-connect/v2/sessions/$id", extras: false, doing: DOING_JAM })?
+}
