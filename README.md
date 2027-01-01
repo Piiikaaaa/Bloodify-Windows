@@ -50,7 +50,11 @@ Mientras Bloodify está abierto aparece en la lista de dispositivos de la app of
 
 ## Jam
 
-Pon una canción, abre la cola y pulsa **Empezar una Jam**: el enlace de invitación se copia al portapapeles y aparece con su código QR. Tus amigos lo abren o lo escanean con la app oficial de Spotify y pueden añadir canciones, que suenan en tu PC. Puedes impedir que pausen o cambien de canción, y **Finalizar** la termina. Hace falta Spotify Premium. Spotify no publica cómo funciona Jam, así que puede dejar de funcionar si lo cambia. Unirse desde Bloodify a la Jam de otra persona todavía no está.
+Pon una canción, abre la cola y pulsa **Empezar una Jam**: el enlace de invitación se copia al portapapeles y aparece con su código QR. Tus amigos lo abren o lo escanean con la app oficial de Spotify y pueden añadir canciones, que suenan en tu PC. Puedes impedir que pausen o cambien de canción, y **Finalizar** la termina. Hace falta Spotify Premium. Spotify no publica cómo funciona Jam, así que puede dejar de funcionar si lo cambia. 
+
+**Unirse a la Jam de otra persona:** copia el enlace de invitación y vuelve a Bloodify; te preguntará si quieres unirte. También puedes pegarlo en el buscador o pulsar **Unirse con el enlace copiado** en la cola. Con **Salir** la dejas. Los enlaces completos (`open.spotify.com/socialsession/…`) son los fiables; los cortos (`spotify.link/…`) se intentan seguir.
+
+Si algo falla, Bloodify deja un registro en `%LOCALAPPDATA%\Bloodify\bloodify.log`, que se queda en tu PC.
 
 ## Temas
 

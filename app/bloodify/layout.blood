@@ -274,17 +274,17 @@ pub const JAM_HEAD_H: f32 = 92.0
 pub const JAM_CARD_H: f32 = 236.0
 pub const JAM_LOCK_H: f32 = 52.0
 pub const PLAYING_H: f32 = 104.0
-pub const PROMO_H: f32 = 116.0
+pub const PROMO_H: f32 = 146.0
 pub const NEXT_H: f32 = 44.0
 
 /// Only the host, whose own player plays, can hold the others back.
-pub fn State.jam_lock_shown(s: State) -> bool { s.jam is .Some(_) && !s.solo.on }
+pub fn State.jam_lock_shown(s: State) -> bool { s.jam is .Some(_) && s.jam_mine && !s.solo.on }
 
 pub fn State.jam_h(s: State) -> f32 {
     if s.jam is .None { return 0.0 }
     JAM_HEAD_H + (if s.jam_card { JAM_CARD_H } else { 0.0 }) + (if s.jam_lock_shown() { JAM_LOCK_H } else { 0.0 })
 }
-pub fn State.promo_shown(s: State) -> bool { s.jam is .None && s.jam_promo && s.who is .In { .. } && s.play.song is .Some(_) }
+pub fn State.promo_shown(s: State) -> bool { s.jam is .None && s.jam_promo && s.who is .In { .. } }
 
 /// The song that plays gives way where the window is too low for it.
 pub fn State.playing_shown(s: State) -> bool {

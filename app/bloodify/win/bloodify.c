@@ -8,6 +8,7 @@
 #include <shellapi.h>
 #include <shlobj.h>
 #include <shlwapi.h>
+#include <share.h>
 #include <roapi.h>
 #include <winstring.h>
 #include <windows.media.h>
@@ -792,10 +793,34 @@ static void copy(const wchar_t *w) {
     }
     CloseClipboard();
 }
+// The clipboard's content when it was last looked at for a Jam, so that one invitation is asked about once.
+static DWORD g_jam_seen;
 void bl_copy(const uint8_t *s, size_t n) {
     wchar_t *w = wide(s, n);
     if (w) copy(w);
     free(w);
+    // What we put there ourselves is no invitation.
+    g_jam_seen = GetClipboardSequenceNumber();
+}
+// A Jam's link on the clipboard, and nothing else of what is there. `asked`: also one that was looked at before.
+uint64_t bl_jam_copied(uint8_t *out, size_t room, int32_t asked) {
+    DWORD now = GetClipboardSequenceNumber();
+    if ((!asked && now == g_jam_seen) || !OpenClipboard(g_window)) return 0;
+    g_jam_seen = now;
+    HGLOBAL g = GetClipboardData(CF_UNICODETEXT);
+    const wchar_t *p = g ? GlobalLock(g) : NULL;
+    size_t n = 0;
+    if (p) {
+        static const wchar_t *const marks[] = { L"open.spotify.com/socialsession/", L"spotify.link/", L"spotify:socialsession:" };
+        for (int i = 0; i < 3 && !n; i++) {
+            const wchar_t *at = wcsstr(p, marks[i]);
+            if (!at) continue;
+            while (n < room && at[n] > 32 && at[n] < 127) { out[n] = (uint8_t)at[n]; n++; }
+        }
+    }
+    if (g) GlobalUnlock(g);
+    CloseClipboard();
+    return n;
 }
 int32_t bl_still(void) {
     BOOL moves = TRUE;
@@ -834,11 +859,33 @@ int32_t bl_pid(void) { return (int32_t)GetCurrentProcessId(); }
 // The last steps on the way to a song, and when: any thread may tell one.
 static struct { ULONGLONG at; char what[160]; } g_steps[40];
 static uint32_t g_step;
+// Everything that is noted goes into %LOCALAPPDATA%\Bloodify\bloodify.log, for finding out what went wrong. Past 2 MB it
+// becomes bloodify.log.old and a new one is begun.
+static SRWLOCK g_log_lock = SRWLOCK_INIT;
+static void log_line(const char *line) {
+    wchar_t home[MAX_PATH], path[MAX_PATH], old[MAX_PATH];
+    DWORD k = GetEnvironmentVariableW(L"LOCALAPPDATA", home, MAX_PATH);
+    if (!k || k >= MAX_PATH || _snwprintf_s(path, MAX_PATH, _TRUNCATE, L"%ls\\Bloodify\\bloodify.log", home) < 0) return;
+    AcquireSRWLockExclusive(&g_log_lock);
+    WIN32_FILE_ATTRIBUTE_DATA a;
+    if (GetFileAttributesExW(path, GetFileExInfoStandard, &a) && a.nFileSizeLow > 2000000 && _snwprintf_s(old, MAX_PATH, _TRUNCATE, L"%ls.old", path) > 0) MoveFileExW(path, old, MOVEFILE_REPLACE_EXISTING);
+    FILE *f = _wfsopen(path, L"ab", _SH_DENYNO);
+    if (f) {
+        SYSTEMTIME t;
+        GetLocalTime(&t);
+        fprintf(f, "%02u-%02u %02u:%02u:%02u.%03u  %s\r\n", t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond, t.wMilliseconds, line);
+        fclose(f);
+    }
+    ReleaseSRWLockExclusive(&g_log_lock);
+}
 void bl_step(const uint8_t *s, size_t n) {
     char b[512];
     if (n >= sizeof b) n = sizeof b - 1;
     memcpy(b, s, n);
     b[n] = 0;
+    log_line(b);
+    // Only the steps are kept for "Copy details".
+    if (b[0] != '+') return;
     char *what = strstr(b, " ms: ");
     what = what ? what + 5 : b;
     while (*what == '+' || *what == ' ') what++;

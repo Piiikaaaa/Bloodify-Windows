@@ -1010,7 +1010,7 @@ test "the queue's panel has its tabs and the Jam, and its lines sit under them" 
     on(mut s, .Show(.Queue), mut cmds)
     let plain = s.queue_head()
     assert plain >= TABS_H + NEXT_H
-    s.news(.Jam { id: "j", link: "https://open.spotify.com/socialsession/4h7RA4Lj8xq2fXa410JNIf", members: 1, faces: [("Ana", "")], asked: true }, mut cmds)
+    s.news(.Jam { id: "j", link: "https://open.spotify.com/socialsession/4h7RA4Lj8xq2fXa410JNIf", members: 1, faces: [("Ana", "")], host: "Ana", mine: true, asked: true }, mut cmds)
     assert s.jam_card && !s.jam_qr.is_empty() && s.queue_head() > plain
     assert s.line_top(true) == s.queue_head()
     let look = a_look()
@@ -1024,6 +1024,29 @@ test "the queue's panel has its tabs and the Jam, and its lines sit under them" 
     assert s.jam_locked && s.asks.any({ a => a is .JamGuests(false) })
     on(mut s, .QueueTab(1), mut cmds)
     assert s.spot_at(x, s.queue_head() + 10.0) is .Nothing
-    s.news(.Jam { id: "", link: "", members: 0, faces: [], asked: true }, mut cmds)
+    s.news(.Jam { id: "", link: "", members: 0, faces: [], host: "", mine: true, asked: true }, mut cmds)
     assert s.jam is .None && !s.jam_locked
+}
+
+test "an invitation is asked about before joining a Jam, and one can leave again" {
+    let s = State { who: .In { name: "Me" } }
+    let cmds = ui.Cmds.new<Msg>()
+    s.news(.JamInvite { token: "4h7RA4Lj8xq2fXa410JNIf", host: "Ana" }, mut cmds)
+    assert s.jam_invite is .Some(_)
+    on(mut s, .JamDecline, mut cmds)
+    assert s.jam_invite is .None && !s.asks.any({ a => a is .JamJoin(_) })
+    s.news(.JamInvite { token: "4h7RA4Lj8xq2fXa410JNIf", host: "Ana" }, mut cmds)
+    on(mut s, .JamAccept, mut cmds)
+    assert s.jam_invite is .None && s.asks.any({ a => a is .JamJoin(_) })
+    s.news(.Jam { id: "j", link: "https://open.spotify.com/socialsession/4h7RA4Lj8xq2fXa410JNIf", members: 2, faces: [("Ana", ""), ("Me", "")], host: "Ana", mine: false, asked: true }, mut cmds)
+    assert !s.jam_mine && s.jam_host == "Ana" && !s.jam_lock_shown()
+    assert !s.wishes.any({ w => w is .Copy(_) })
+    s.news(.JamInvite { token: "4h7RA4Lj8xq2fXa410JNIf", host: "Ana" }, mut cmds)
+    assert s.jam_invite is .None
+}
+
+test "a Jam's link is found in what was pasted" {
+    assert librespot.jam_token("ven: https://open.spotify.com/socialsession/4h7RA4Lj8xq2fXa410JNIf?si=x") == "4h7RA4Lj8xq2fXa410JNIf"
+    assert librespot.jam_token("https://open.spotify.com/track/4h7RA4Lj8xq2fXa410JNIf").is_empty()
+    assert librespot.jam_short_link("https://spotify.link/Ab12Cd34 ") == "https://spotify.link/Ab12Cd34"
 }

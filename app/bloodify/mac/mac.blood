@@ -14,7 +14,7 @@ pub shareable extern service MacAny {
 }
 
 /// Keeps the last steps on the way to a song, which the journal marks with a plus: what they say is ours, no names, no keys.
-pub layer Trail: librespot.Journal needs { MacAny } { fn note(line: str) { if line.starts_with("+") { MacAny.step(line) } } }
+pub layer Trail: librespot.Journal needs { MacAny } { fn note(line: str) { if line.starts_with("+") || std.os.target() is .Windows { MacAny.step(line) } } }
 
 /// What only the window's thread may.
 pub extern service MacWindow {
@@ -41,6 +41,8 @@ pub extern service MacWindow {
     /// The person goes to copy a key now; and what they copied since, if it is one. It is read once.
     fn key_watch() = "bl_key_watch"
     fn key_copied(mut out: [u8]) -> u64 = "bl_key_copied"
+    /// Windows only: a Jam's link from the clipboard.
+    fn jam_copied(mut out: [u8], asked: i32) -> u64 = "bl_jam_copied"
     /// The person wants less to move.
     fn still() -> i32 = "bl_still"
     /// Copies what helps to find out why nothing plays.

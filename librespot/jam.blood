@@ -12,6 +12,36 @@ pub struct Jam {
     pub members: u64
     /// Their names and pictures.
     pub faces: Vec<(str, str)>
+    /// The name of who began it; empty when it isn't told.
+    pub host: str
+    /// Whether this account began it: then leaving ends it for all.
+    pub mine: bool
+}
+
+priv fn token_byte(c: u8) -> bool { c >= 48 && c <= 57 || c >= 97 && c <= 122 || c >= 65 && c <= 90 }
+
+/// The pass of a Jam in a link, an address or a page that holds one; empty when there is none.
+pub fn jam_token(text: str) -> str {
+    for mark in ["socialsession/", "socialsession%2F", "socialsession:"] {
+        let at = text.find(mark) ?? text.len()
+        if at == text.len() { continue }
+        let from = at + mark.len()
+        let to = from
+        while to < text.len() && token_byte(text.byte(to)) { to += 1 }
+        if to - from >= 10 { return "${text[from..to]}" }
+    }
+    ""
+}
+
+/// The short link in `text`, as Spotify's apps share it; empty when there is none.
+pub fn jam_short_link(text: str) -> str {
+    let at = text.find("spotify.link/") ?? text.len()
+    if at == text.len() { return "" }
+    let from = at + "spotify.link/".len()
+    let to = from
+    while to < text.len() && token_byte(text.byte(to)) { to += 1 }
+    if to - from < 4 { return "" }
+    "https://spotify.link/${text[from..to]}"
 }
 
 priv fn read_jam(b: [u8]) -> Jam fails { Error } {
@@ -23,7 +53,12 @@ priv fn read_jam(b: [u8]) -> Jam fails { Error } {
     let link = if url.starts_with("https://") { url } else { "https://open.spotify.com/socialsession/$token" }
     let members = count_at(v, "session_members")
     let faces: Vec<(str, str)> = [(text_at(v, "session_members/$i/display_name"), text_at(v, "session_members/$i/image_url")) for i in 0..members]
-    Jam { id, link, members, faces }
+    let owner = text_at(v, "session_owner_id")
+    let host = ""
+    for i in 0..members { if !owner.is_empty() && text_at(v, "session_members/$i/id") == owner { host = text_at(v, "session_members/$i/display_name") } }
+    if host.is_empty() && members > 0 { host = faces[0].0.clone() }
+    let mine = dig(v, "is_session_owner") is .None || flag_at(v, "is_session_owner")
+    Jam { id, link, members, faces, host, mine }
 }
 
 /// Starts a Jam where the music plays, or tells of the one the account is in already. That is another device than
@@ -38,6 +73,32 @@ pub fn Session.jam_start(mut s: Session) -> Jam needs { World } fails { Error } 
 /// The Jam as it is now; fails when there is none any more.
 pub fn Session.jam_now(mut s: Session) -> Jam needs { World } fails { Error } {
     read_jam(ask(mut s, Ask { path: "/social-connect/v2/sessions/current", accept: "application/json", extras: false, doing: DOING_JAM })?)?
+}
+
+/// What an invitation leads to: the Jam's pass, and who invites when Spotify tells. A short link is followed first.
+pub fn Session.jam_look(mut s: Session, link: str) -> (str, str) needs { World } fails { Error } {
+    let token = jam_token(link)
+    let short = jam_short_link(link)
+    if token.is_empty() && !short.is_empty() {
+        let page = fetch(Request { url: short, headers: [("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)")] }, DOING_JAM)?
+        token = jam_token(std.text.from_utf8_lossy(page.body))
+    }
+    if token.is_empty() { fail Error.Garbled { doing: DOING_JAM, why: "no Jam in that link" } }
+    // Only for the question that is put to the person: without it the question names nobody.
+    let host = try {
+        let path = "/social-connect/v2/sessions/info/$token"
+        read_jam(ask(mut s, Ask { path, accept: "application/json", extras: false, doing: DOING_JAM })?)?.host
+    } catch { e => {
+        Journal.note("jam: nothing told about the invitation: ${e.message()}")
+        ""
+    } }
+    (token, host)
+}
+
+/// Joins somebody's Jam, to hear it here.
+pub fn Session.jam_join(mut s: Session, token: str) -> Jam needs { World } fails { Error } {
+    let path = "/social-connect/v2/sessions/join/$token?playback_control=listen_and_control&join_type=deeplinking&local_device_id=${s.device}"
+    read_jam(ask(mut s, Ask { method: "POST", path, accept: "application/json", extras: false, doing: DOING_JAM })?)?
 }
 
 /// Leaves the Jam, which ends it for all when it is one's own.

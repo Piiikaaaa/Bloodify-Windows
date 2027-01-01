@@ -90,6 +90,13 @@ priv fn State.happen(mut s: State, move m: Msg, mut cmds: ui.Cmds<Msg>) {
             s.say("Empezando la Jam…", .Plain, mut cmds)
             s.asks.push(.JamStart)
         }
+        .JamAccept => if s.jam_invite is .Some((token, _)) {
+            s.asks.push(.JamJoin(token.clone()))
+            s.jam_invite = .None
+            s.say("Uniéndote a la Jam…", .Plain, mut cmds)
+        }
+        .JamDecline => s.jam_invite = .None
+        .JamPaste => s.wishes.push(.PeekJam(true))
         .JamCopy => if s.jam is .Some((_, link, _)) {
             s.wishes.push(.Copy(link.clone()))
             s.say("Enlace copiado", .Plain, mut cmds)
@@ -395,6 +402,10 @@ priv fn State.happen(mut s: State, move m: Msg, mut cmds: ui.Cmds<Msg>) {
             }
         }
         .Close => {
+            if s.jam_invite is .Some(_) {
+                s.jam_invite = .None
+                return
+            }
             if s.top_menu != 0 { s.top_menu = 0 } else if s.side_menu { s.side_menu = false } else if s.menu is .Some(_) || s.palette is .Some(_) || s.dialog is .Some(_) || s.adder is .Some(_) { s.close_all() }
             else if s.solo.open { s.solo_on_(.SoloClose, mut cmds) }
             else if s.halt is .Some(_) { s.happen(.HaltClose, mut cmds) }
@@ -496,6 +507,7 @@ priv fn State.happen(mut s: State, move m: Msg, mut cmds: ui.Cmds<Msg>) {
             s.scale = scale
             s.w = w
             s.h = h
+            if focused && !s.focused { s.wishes.push(.PeekJam(false)) }
             s.focused = focused
             s.scroll_to(s.off())
             s.side_scroll = std.f32.min(s.side_scroll, s.side_most())
@@ -663,6 +675,16 @@ priv fn State.find(mut s: State) {
     let t = s.query.trim()
     if t.is_empty() {
         s.found = Found {}
+        s.jam_typed = ""
+        return
+    }
+    // A Jam's link is an invitation, not something to search for.
+    if !librespot.jam_token(t).is_empty() || !librespot.jam_short_link(t).is_empty() {
+        s.found = Found {}
+        if s.jam_typed != t {
+            s.jam_typed = t.clone()
+            s.asks.push(.JamLook(t.clone(), true))
+        }
         return
     }
     if s.found.text == t && !s.found.busy && s.found.trouble.is_empty() { return }
@@ -1493,6 +1515,8 @@ priv fn State.choose_look(mut s: State, i: u64) {
 pub fn State.forget_jam(mut s: State) {
     s.jam = .None
     s.jam_on = false
+    s.jam_host = ""
+    s.jam_mine = true
     s.jam_faces = []
     s.jam_qr = []
     s.jam_card = false

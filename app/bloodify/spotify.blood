@@ -437,14 +437,17 @@ priv fn Desk.pick(mut d: Desk) -> Option<ToLibrary> {
 priv fn Desk.run(mut d: Desk, mut s: librespot.Session, e: Errand, deck: std.sync.Channel<ToPlayer>) needs { librespot.World } {
     match e {
         .Open(uri) => {
+            librespot.Journal.note("opening $uri")
             let out: ToPlayer = try { .Opened { uri: uri.clone(), song: s.song(librespot.Uri.parse(uri)?)? } } catch { x => {
                 if x is .KeyRefused && s.account_refused() && !d.tried.contains(uri) {
                     d.tried.push(uri.clone())
                     d.refusals += 1
                 }
                 let refused: Refused = if x is .KeyRefused { if s.account_refused() { .Account } else { .Now } } else { .No }
+                librespot.Journal.note("not opened $uri: ${x.message()}")
                 .NotOpened { uri: uri.clone(), why: say_error(x), passing: x.is_passing(), refused }
             } }
+            librespot.Journal.note("opening over $uri")
             let _ = deck.try_send(out)
         }
         .Renew { uri, song } => {
@@ -670,16 +673,32 @@ priv fn Desk.answer(mut d: Desk, mut s: librespot.Session, a: Ask, news: std.syn
         .Change { ticket, edit, songs } => d.change(mut s, ticket, edit, songs, news)
         .TakeBack { ticket, of } => d.take_back(mut s, ticket, of, news)
         .Kept { clear } => tell_kept(clear, news)
+        .JamLook(link, asked) => if link.is_empty() {
+            let _ = news.try_send(.JamFailed("copia primero el enlace de invitación"))
+        } else {
+            try {
+                let (token, host) = s.jam_look(link)?
+                let _ = news.try_send(.JamInvite { token, host })
+            } catch { e => if asked { let _ = news.try_send(.JamFailed(say_error(e))) } else { passed_over(e) } }
+        }
+        .JamJoin(token) => try {
+            // This device must be in Spotify's list, or nothing is sent to it.
+            s.appear(DEVICE)?
+            let j = s.jam_join(token)?
+            d.jam = j.id.clone()
+            d.jam_seen = std.sys.Clock.now()
+            let _ = news.try_send(.Jam { id: j.id.clone(), link: j.link.clone(), members: j.members, faces: j.faces.clone(), host: j.host.clone(), mine: j.mine, asked: true })
+        } catch { e => { let _ = news.try_send(.JamFailed(say_error(e))) } }
         .JamStart => try {
             let j = s.jam_start()?
             d.jam = j.id.clone()
             d.jam_seen = std.sys.Clock.now()
-            let _ = news.try_send(.Jam { id: j.id.clone(), link: j.link.clone(), members: j.members, faces: j.faces.clone(), asked: true })
+            let _ = news.try_send(.Jam { id: j.id.clone(), link: j.link.clone(), members: j.members, faces: j.faces.clone(), host: j.host.clone(), mine: j.mine, asked: true })
         } catch { e => { let _ = news.try_send(.JamFailed(say_error(e))) } }
         .JamEnd(id) => try {
             s.jam_end(id)?
             d.jam = ""
-            let _ = news.try_send(.Jam { id: "", link: "", members: 0, faces: [], asked: true })
+            let _ = news.try_send(.Jam { id: "", link: "", members: 0, faces: [], host: "", mine: true, asked: true })
         } catch { e => { let _ = news.try_send(.JamFailed(say_error(e))) } }
         .JamGuests(on) => s.guests_may_steer(on)
         .TryKeys => d.trying = true
@@ -1166,11 +1185,11 @@ priv fn Desk.look_at_jam(mut d: Desk, mut s: librespot.Session, news: std.sync.C
     try {
         let j = s.jam_now()?
         d.jam = j.id.clone()
-        let _ = news.try_send(.Jam { id: j.id.clone(), link: j.link.clone(), members: j.members, faces: j.faces.clone(), asked: false })
+        let _ = news.try_send(.Jam { id: j.id.clone(), link: j.link.clone(), members: j.members, faces: j.faces.clone(), host: j.host.clone(), mine: j.mine, asked: false })
     } catch { e => if !e.is_passing() {
         passed_over(e)
         d.jam = ""
-        let _ = news.try_send(.Jam { id: "", link: "", members: 0, faces: [], asked: false })
+        let _ = news.try_send(.Jam { id: "", link: "", members: 0, faces: [], host: "", mine: true, asked: false })
     } }
 }
 
@@ -1189,7 +1208,7 @@ priv fn Desk.told(mut d: Desk, mut s: librespot.Session, c: librespot.Command, n
             // It may have been started elsewhere with this device as its speaker.
             if on { d.look_at_jam(mut s, news) } else {
                 d.jam = ""
-                let _ = news.try_send(.Jam { id: "", link: "", members: 0, faces: [], asked: false })
+                let _ = news.try_send(.Jam { id: "", link: "", members: 0, faces: [], host: "", mine: true, asked: false })
             }
             .JamMode(on)
         }

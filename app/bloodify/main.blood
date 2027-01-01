@@ -401,6 +401,12 @@ priv fn window_loop(
                 .Say(_) => {}
                 .Browse(url) => MacAny.browse(url)
                 .WatchKey => MacWindow.key_watch()
+                .PeekJam(asked) => if std.os.target() is .Windows {
+                    let b: [u8; 512] = [0; 512]
+                    let k = MacWindow.jam_copied(mut b, if asked { 1 } else { 0 })
+                    let link = if k > 0 { std.text.from_utf8_lossy(b[0..k]) } else { "" }
+                    if k > 0 || asked { let _ = library.try_send(.Ask(.JamLook(link, asked))) }
+                }
                 .PasteKey => {
                     let b: [u8; 512] = [0; 512]
                     let k = MacWindow.key_copied(mut b)

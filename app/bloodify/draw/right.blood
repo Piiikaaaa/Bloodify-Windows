@@ -123,7 +123,7 @@ fn pill_edge(mut v: ui.View<Msg>, sk: Skin, key: str, label: str, move msg: Msg)
 }
 
 fn jam_head(mut v: ui.View<Msg>, look: Look, s: State) {
-    let host = if s.who is .In { name } { name.clone() } else { "" }
+    let host = if !s.jam_host.is_empty() { s.jam_host.clone() } else if s.jam_mine && s.who is .In { name } { name.clone() } else { "" }
     v.col("jam", ui.Box { h: px(s.jam_h()), gap: 0.0, pad: ui.Insets { left: 20.0, top: 0.0, right: 16.0, bottom: 0.0 } }) { v =>
         v.row("name", ui.Box { h: px(40.0), align: .Center }) { v => line(mut v, "t", if host.is_empty() { "Jam" } else { "Jam de $host" }, .Fill, type_of(s.sk(), 22.0, BOLD, TEXT)) }
         v.row("who", ui.Box { h: px(JAM_HEAD_H - 40.0), gap: 10.0, align: .Center }) { v =>
@@ -131,7 +131,7 @@ fn jam_head(mut v: ui.View<Msg>, look: Look, s: State) {
                 v.col_ix(i, ui.Box { w: px(34.0), h: px(34.0) }) { v => cover(mut v, s.sk(), look, "c", s.jam_faces[i].1, s.jam_faces[i].0, 34.0, 17.0) }
             }
             pill_edge(mut v, s.sk(), "invite", "Invitar", .JamCard(!s.jam_card))
-            pill_edge(mut v, s.sk(), "end", "Finalizar", .JamEnd)
+            pill_edge(mut v, s.sk(), "end", if s.jam_mine { "Finalizar" } else { "Salir" }, .JamEnd)
         }
         if s.jam_card { jam_card(mut v, s) }
         if s.jam_lock_shown() {
@@ -217,6 +217,7 @@ fn jam_promo(mut v: ui.View<Msg>, s: State) {
             }
             line(mut v, "b", "música juntos desde cualquier sitio.", .Fill, type_of(s.sk(), 13.0, REGULAR, DIM))
             v.row("row", ui.Box { h: .Fill, align: .End }) { v => pill(mut v, s.sk(), "start", "Empezar una Jam", "", true, .JamStart) }
+            v.row("join", ui.Box { h: px(30.0), align: .End }) { v => words_button(mut v, s.sk(), "j", "Unirse con el enlace copiado", type_of(s.sk(), 13.0, HALF, TEXT), .JamPaste) }
         }
     }
 }
@@ -458,4 +459,23 @@ fn pieces(text: str) -> Vec<str> {
     }
     if !part.is_empty() { out.push(part) }
     out
+}
+
+/// Asks before joining somebody's Jam.
+fn draw_invite(mut v: ui.View<Msg>, s: State, host: str) {
+    draw_behind(mut v, s.sk(), 0.72)
+    let w = std.f32.min(440.0, s.w - 40.0)
+    let h: f32 = 196.0
+    float(mut v, s.sk(), "invite", (s.w - w) * 0.5, (s.h - h) * 0.4, w, h) { v =>
+        v.col("in", ui.Box { h: .Fill, gap: 8.0, pad: ui.Insets.all(24.0) }) { v =>
+            line(mut v, "t", "¿Quieres unirte a la Jam?", .Fill, type_of(s.sk(), 21.0, BOLD, TEXT))
+            v.describe_heading()
+            line(mut v, "a", if host.is_empty() { "Tienes una invitación a una Jam." } else { "$host te invita a escuchar a la vez." }, .Fill, type_of(s.sk(), 14.5, REGULAR, DIM))
+            line(mut v, "b", "La música sonará en Bloodify.", .Fill, type_of(s.sk(), 14.5, REGULAR, DIM))
+            v.row("deeds", ui.Box { h: .Fill, gap: 10.0, align: .End, justify: .End }) { v =>
+                pill(mut v, s.sk(), "no", "No, gracias", "", false, .JamDecline)
+                pill(mut v, s.sk(), "yes", "Unirme", "", true, .JamAccept)
+            }
+        }
+    }
 }

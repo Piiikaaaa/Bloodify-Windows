@@ -32,6 +32,11 @@ pub enum Spot {
 pub enum Msg {
     Nothing
     JamStart
+    /// The answer to "Do you want to join this Jam?".
+    JamAccept
+    JamDecline
+    /// Join with the link that was copied.
+    JamPaste
     JamCopy
     JamEnd
     /// Shows or puts away the card with the link.
@@ -545,6 +550,13 @@ pub struct State {
     /// The Jam: its id, the link others join with and how many are in it.
     pub jam: Option<(str, str, u64)> = .None
     pub jam_on: bool = false
+    /// Who began it, and whether that was this account.
+    pub jam_host: str = ""
+    pub jam_mine: bool = true
+    /// An invitation that waits for an answer: its pass and who invites.
+    pub jam_invite: Option<(str, str)> = .None
+    /// The link typed into the search that was asked about last.
+    pub jam_typed: str = ""
     pub jam_faces: Vec<(str, str)> = []
     /// The link's QR code, module by module.
     pub jam_qr: Vec<u8> = []
@@ -616,6 +628,9 @@ pub enum Ask {
     TryKeys
     /// How much the kept songs take, after clearing them or not.
     Kept { clear: bool }
+    /// An invitation to look at; the flag says the person asked for it, so that a bad one is told.
+    JamLook(str, bool)
+    JamJoin(str)
     JamStart
     JamEnd(str)
     JamGuests(bool)
@@ -654,7 +669,8 @@ pub struct Mirrored { pub song: str, pub on: bool, pub loading: bool, pub shuffl
 pub enum News {
     Remote(Remote)
     /// The Jam this account is in; an empty `id` when there is none.
-    Jam { id: str, link: str, members: u64, faces: Vec<(str, str)>, asked: bool }
+    Jam { id: str, link: str, members: u64, faces: Vec<(str, str)>, host: str, mine: bool, asked: bool }
+    JamInvite { token: str, host: str }
     JamFailed(str)
     SignedIn { name: str }
     SignedOut
@@ -726,5 +742,7 @@ pub enum Order {
 pub enum Wish { Fullscreen, Copy(str), Folder, DragWindow, ZoomWindow, Reveal(str), Say(str), Browse(str), Details,
     /// The clipboard is looked at once, for a key.
     PasteKey, WatchKey,
+    /// The clipboard is looked at for a Jam's link; `true` when the person asked for that.
+    PeekJam(bool),
     /// The licences of what is built in, shown in Explorer.
     Licences }

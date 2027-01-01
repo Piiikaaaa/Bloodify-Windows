@@ -25,15 +25,22 @@ pub fn State.news(mut s: State, move n: News, mut cmds: ui.Cmds<Msg>) {
 priv fn State.learn(mut s: State, move n: News, mut cmds: ui.Cmds<Msg>) {
     match move n {
         .Remote(r) => s.obey_remote(move r, mut cmds)
-        .Jam { id, link, members, faces, asked } => {
+        .JamInvite { token, host } => {
+            // Not for the Jam one is in already.
+            if !(s.jam is .Some((_, link, _)) && link.contains(token)) { s.jam_invite = .Some((token.clone(), host.clone())) }
+        }
+        .Jam { id, link, members, faces, host, mine, asked } => {
             if id.is_empty() {
-                if s.jam is .Some(_) { s.say("La Jam ha terminado", .Plain, mut cmds) }
+                if s.jam is .Some(_) { s.say(if s.jam_mine { "La Jam ha terminado" } else { "Has salido de la Jam" }, .Plain, mut cmds) }
                 s.forget_jam()
             } else {
                 if !(s.jam is .Some((_, old, _)) && old == link) { s.jam_qr = qr(link) }
                 s.jam = .Some((id.clone(), link.clone(), members))
                 s.jam_faces = faces.clone()
-                if asked {
+                s.jam_host = host.clone()
+                s.jam_mine = mine
+                if asked && !mine { s.say(if host.is_empty() { "Te has unido a la Jam" } else { "Te has unido a la Jam de $host" }, .Plain, mut cmds) }
+                if asked && mine {
                     s.wishes.push(.Copy(link.clone()))
                     s.jam_card = true
                     s.say(if s.solo.on { "Enlace copiado. Con Soloist puede que aún no suenen las canciones que añadan" } else { "Jam empezada: enlace copiado" }, .Plain, mut cmds)
@@ -42,6 +49,7 @@ priv fn State.learn(mut s: State, move n: News, mut cmds: ui.Cmds<Msg>) {
         }
         .JamFailed(why) => s.say("Jam: $why", .Grave, mut cmds)
         .SignedIn { name } => {
+            if !s.in_panel { s.wishes.push(.PeekJam(false)) }
             let of = number_of(name)
             if !s.in_panel && !s.solo.done && s.keys_for != of && s.told_for != of { s.asks.push(.TryKeys) }
             s.who = .In { name }
