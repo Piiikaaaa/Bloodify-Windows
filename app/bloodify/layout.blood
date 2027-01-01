@@ -268,13 +268,42 @@ pub fn State.side_most(s: State) -> f32 {
     std.f32.max(((s.shelf.len() + c.n - 1) / c.n).to_f32() * c.h + 16.0 - (s.h - BAR_H - s.side_top()), 0.0)
 }
 
-/// The queue's panel: the person's own line, a title, the rest of the list.
+/// The queue's panel: tabs, the Jam, the song that plays, then the lines, which alone roll.
+pub const TABS_H: f32 = 56.0
+pub const JAM_HEAD_H: f32 = 92.0
+pub const JAM_CARD_H: f32 = 236.0
+pub const JAM_LOCK_H: f32 = 52.0
+pub const PLAYING_H: f32 = 104.0
+pub const PROMO_H: f32 = 116.0
+pub const NEXT_H: f32 = 44.0
+
+/// Only the host, whose own player plays, can hold the others back.
+pub fn State.jam_lock_shown(s: State) -> bool { s.jam is .Some(_) && !s.solo.on }
+
+pub fn State.jam_h(s: State) -> f32 {
+    if s.jam is .None { return 0.0 }
+    JAM_HEAD_H + (if s.jam_card { JAM_CARD_H } else { 0.0 }) + (if s.jam_lock_shown() { JAM_LOCK_H } else { 0.0 })
+}
+pub fn State.promo_shown(s: State) -> bool { s.jam is .None && s.jam_promo && s.who is .In { .. } && s.play.song is .Some(_) }
+
+/// The song that plays gives way where the window is too low for it.
+pub fn State.playing_shown(s: State) -> bool {
+    s.play.song is .Some(_) && s.main_h() - (TABS_H + s.jam_h() + PLAYING_H + NEXT_H) >= 120.0
+}
+
+/// Where the lines begin.
+pub fn State.queue_head(s: State) -> f32 {
+    TABS_H + s.jam_h() + (if s.playing_shown() { PLAYING_H } else { 0.0 }) + (if s.promo_shown() { PROMO_H } else { 0.0 }) + NEXT_H
+}
+
 pub fn State.line_top(s: State, own: bool) -> f32 {
     let mine = s.queue.mine.len()
-    if own || mine == 0 { LINE_TOP } else { LINE_TOP + mine.to_f32() * LINE_ROW + 44.0 }
+    let head = s.queue_head()
+    if own || mine == 0 { head } else { head + mine.to_f32() * LINE_ROW + 44.0 }
 }
 pub fn State.line_most(s: State) -> f32 {
-    std.f32.max(s.line_top(false) + s.queue.rest.len().to_f32() * LINE_ROW + 24.0 - s.main_h(), 0.0)
+    let end = if s.queue_tab == 1 { TABS_H + s.queue.past.len().to_f32() * LINE_ROW } else { s.line_top(false) + s.queue.rest.len().to_f32() * LINE_ROW }
+    std.f32.max(end + 24.0 - s.main_h(), 0.0)
 }
 
 /// The line of a list at `x`, `y`: of the library, the page or the queue.
@@ -282,7 +311,7 @@ pub fn State.spot_at(s: State, x: f32, y: f32) -> Spot {
     if y >= s.h - BAR_H { return .Nothing }
     if x < s.side_w() { return if s.side_at(x, y) is .Some((k, _)) && k < s.shelf.len() { .Side(s.shelf[k].i) } else { .Nothing } }
     if s.right_w() > 0.0 && x > s.w - s.right_w() {
-        if !(s.right is .Queue) { return .Nothing }
+        if !(s.right is .Queue) || s.queue_tab != 0 || y < s.queue_head() { return .Nothing }
         for own in [true, false] {
             let z = y + s.right_scroll - s.line_top(own)
             let those = if own { s.queue.mine.view_of() } else { s.queue.rest.view_of() }
@@ -310,10 +339,11 @@ pub fn State.target(s: State, d: Drag) -> Target {
         return .Nowhere
     }
     if (s.right is .Queue) && d.x > s.w - s.right_w() {
+        if s.queue_tab != 0 { return .Nowhere }
         let y = d.y + s.right_scroll
         let mine = s.queue.mine.len()
-        if y < s.line_top(true) + mine.to_f32() * LINE_ROW + 22.0 || mine == 0 && y < LINE_TOP {
-            let i = std.f32.max(y - LINE_TOP + LINE_ROW * 0.5, 0.0) / LINE_ROW
+        if y < s.line_top(true) + mine.to_f32() * LINE_ROW + 22.0 || mine == 0 && y < s.line_top(true) {
+            let i = std.f32.max(y - s.line_top(true) + LINE_ROW * 0.5, 0.0) / LINE_ROW
             if i.to_u64() < mine { return .Line(s.queue.mine[i.to_u64()].key) }
             return .LineEnd
         }

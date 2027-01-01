@@ -674,13 +674,14 @@ priv fn Desk.answer(mut d: Desk, mut s: librespot.Session, a: Ask, news: std.syn
             let j = s.jam_start()?
             d.jam = j.id.clone()
             d.jam_seen = std.sys.Clock.now()
-            let _ = news.try_send(.Jam { id: j.id.clone(), link: j.link.clone(), members: j.members, asked: true })
+            let _ = news.try_send(.Jam { id: j.id.clone(), link: j.link.clone(), members: j.members, faces: j.faces.clone(), asked: true })
         } catch { e => { let _ = news.try_send(.JamFailed(say_error(e))) } }
         .JamEnd(id) => try {
             s.jam_end(id)?
             d.jam = ""
-            let _ = news.try_send(.Jam { id: "", link: "", members: 0, asked: true })
+            let _ = news.try_send(.Jam { id: "", link: "", members: 0, faces: [], asked: true })
         } catch { e => { let _ = news.try_send(.JamFailed(say_error(e))) } }
+        .JamGuests(on) => s.guests_may_steer(on)
         .TryKeys => d.trying = true
         .Where { ticket, songs } => d.where = .Some(Search { ticket, songs: songs.clone(), left: [p.uri.text() for p in d.own] })
         .SignIn | .SignOut | .Folders(_) | .Radio(_) => {}
@@ -1165,11 +1166,11 @@ priv fn Desk.look_at_jam(mut d: Desk, mut s: librespot.Session, news: std.sync.C
     try {
         let j = s.jam_now()?
         d.jam = j.id.clone()
-        let _ = news.try_send(.Jam { id: j.id.clone(), link: j.link.clone(), members: j.members, asked: false })
+        let _ = news.try_send(.Jam { id: j.id.clone(), link: j.link.clone(), members: j.members, faces: j.faces.clone(), asked: false })
     } catch { e => if !e.is_passing() {
         passed_over(e)
         d.jam = ""
-        let _ = news.try_send(.Jam { id: "", link: "", members: 0, asked: false })
+        let _ = news.try_send(.Jam { id: "", link: "", members: 0, faces: [], asked: false })
     } }
 }
 
@@ -1188,7 +1189,7 @@ priv fn Desk.told(mut d: Desk, mut s: librespot.Session, c: librespot.Command, n
             // It may have been started elsewhere with this device as its speaker.
             if on { d.look_at_jam(mut s, news) } else {
                 d.jam = ""
-                let _ = news.try_send(.Jam { id: "", link: "", members: 0, asked: false })
+                let _ = news.try_send(.Jam { id: "", link: "", members: 0, faces: [], asked: false })
             }
             .JamMode(on)
         }

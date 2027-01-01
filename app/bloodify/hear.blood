@@ -25,16 +25,18 @@ pub fn State.news(mut s: State, move n: News, mut cmds: ui.Cmds<Msg>) {
 priv fn State.learn(mut s: State, move n: News, mut cmds: ui.Cmds<Msg>) {
     match move n {
         .Remote(r) => s.obey_remote(move r, mut cmds)
-        .Jam { id, link, members, asked } => {
+        .Jam { id, link, members, faces, asked } => {
             if id.is_empty() {
-                if s.jam is .Some(_) { s.say("The Jam has ended", .Plain, mut cmds) }
-                s.jam = .None
-                s.jam_on = false
+                if s.jam is .Some(_) { s.say("La Jam ha terminado", .Plain, mut cmds) }
+                s.forget_jam()
             } else {
+                if !(s.jam is .Some((_, old, _)) && old == link) { s.jam_qr = qr(link) }
                 s.jam = .Some((id.clone(), link.clone(), members))
+                s.jam_faces = faces.clone()
                 if asked {
                     s.wishes.push(.Copy(link.clone()))
-                    s.say(if s.solo.on { "Jam link copied. With Soloist, songs that friends add may not play yet" } else { "Jam started: the invite link is copied" }, .Plain, mut cmds)
+                    s.jam_card = true
+                    s.say(if s.solo.on { "Enlace copiado. Con Soloist puede que aún no suenen las canciones que añadan" } else { "Jam empezada: enlace copiado" }, .Plain, mut cmds)
                 }
             }
         }
@@ -57,8 +59,7 @@ priv fn State.learn(mut s: State, move n: News, mut cmds: ui.Cmds<Msg>) {
             s.orders.push(.Stop)
             s.play = Play {}
             s.queue = Queue {}
-            s.jam = .None
-            s.jam_on = false
+            s.forget_jam()
             s.lib = Library {}
             s.found = Found {}
             s.finds = []

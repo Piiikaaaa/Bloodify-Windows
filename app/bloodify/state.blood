@@ -34,6 +34,13 @@ pub enum Msg {
     JamStart
     JamCopy
     JamEnd
+    /// Shows or puts away the card with the link.
+    JamCard(bool)
+    JamPromoClose
+    JamLock
+    /// 0 the queue, 1 what was heard.
+    QueueTab(u64)
+    PlayAgain(u32)
     /// Once a second while a song is loading.
     Waited
     HaltAgain
@@ -538,6 +545,14 @@ pub struct State {
     /// The Jam: its id, the link others join with and how many are in it.
     pub jam: Option<(str, str, u64)> = .None
     pub jam_on: bool = false
+    pub jam_faces: Vec<(str, str)> = []
+    /// The link's QR code, module by module.
+    pub jam_qr: Vec<u8> = []
+    pub jam_card: bool = false
+    pub jam_promo: bool = true
+    /// Those in the Jam may only put songs in line.
+    pub jam_locked: bool = false
+    pub queue_tab: u64 = 0
     pub w: f32 = 1280.0
     pub h: f32 = 820.0
     pub focused: bool = true
@@ -603,6 +618,7 @@ pub enum Ask {
     Kept { clear: bool }
     JamStart
     JamEnd(str)
+    JamGuests(bool)
     /// In which of the person's playlists these songs are.
     Where { ticket: u64, songs: Vec<str> }
 }
@@ -638,7 +654,7 @@ pub struct Mirrored { pub song: str, pub on: bool, pub loading: bool, pub shuffl
 pub enum News {
     Remote(Remote)
     /// The Jam this account is in; an empty `id` when there is none.
-    Jam { id: str, link: str, members: u64, asked: bool }
+    Jam { id: str, link: str, members: u64, faces: Vec<(str, str)>, asked: bool }
     JamFailed(str)
     SignedIn { name: str }
     SignedOut

@@ -86,15 +86,32 @@ priv fn State.happen(mut s: State, move m: Msg, mut cmds: ui.Cmds<Msg>) {
         .PlayList { uri, mixed } => s.play_list(uri, .None, mixed, mut cmds)
         .Toggle => s.toggle(mut cmds)
         // A Jam plays on whatever device plays, so something has to play here first.
-        .JamStart => if s.play.song is .None || !s.play.on { s.say("Play a song first, then start the Jam", .Plain, mut cmds) } else {
-            s.say("Starting the Jam…", .Plain, mut cmds)
+        .JamStart => if s.play.song is .None || !s.play.on { s.say("Pon una canción y después empieza la Jam", .Plain, mut cmds) } else {
+            s.say("Empezando la Jam…", .Plain, mut cmds)
             s.asks.push(.JamStart)
         }
         .JamCopy => if s.jam is .Some((_, link, _)) {
             s.wishes.push(.Copy(link.clone()))
-            s.say("Invite link copied", .Plain, mut cmds)
+            s.say("Enlace copiado", .Plain, mut cmds)
         }
         .JamEnd => if s.jam is .Some((id, _, _)) { s.asks.push(.JamEnd(id.clone())) }
+        .JamCard(on) => {
+            s.jam_card = on
+            s.right_scroll = 0.0
+        }
+        .JamPromoClose => s.jam_promo = false
+        .JamLock => {
+            s.jam_locked = !s.jam_locked
+            s.asks.push(.JamGuests(!s.jam_locked))
+        }
+        .QueueTab(t) => {
+            s.queue_tab = t
+            s.right_scroll = 0.0
+        }
+        .PlayAgain(n) => {
+            s.queue.play_next([n])
+            s.skip(true, mut cmds)
+        }
         .Next => s.skip(true, mut cmds)
         .Previous => {
             if s.play.at_ms > 3000 { s.seek(0) } else { s.back(mut cmds) }
@@ -1472,6 +1489,18 @@ priv fn State.choose_look(mut s: State, i: u64) {
 }
 
 // Spotify Connect
+
+pub fn State.forget_jam(mut s: State) {
+    s.jam = .None
+    s.jam_on = false
+    s.jam_faces = []
+    s.jam_qr = []
+    s.jam_card = false
+    if s.jam_locked {
+        s.jam_locked = false
+        s.asks.push(.JamGuests(true))
+    }
+}
 
 /// How many of the songs to come other devices are told.
 const TOLD: u64 = 50

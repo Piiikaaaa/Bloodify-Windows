@@ -1,0 +1,170 @@
+/// The QR code of an invite link: bytes, level M, sizes 1 to 6, which hold up to 106 of them.
+namespace bloodify
+
+/// `side` modules each way, row by row; 1 is dark. A text that is too long has none.
+@derive(Copy)
+priv struct QrShape { priv data: u64, priv ecc: u64, priv blocks: u64 }
+
+priv fn qr_shape(version: u64) -> QrShape {
+    match version {
+        1 => QrShape { data: 16, ecc: 10, blocks: 1 },
+        2 => QrShape { data: 28, ecc: 16, blocks: 1 },
+        3 => QrShape { data: 44, ecc: 26, blocks: 1 },
+        4 => QrShape { data: 64, ecc: 18, blocks: 2 },
+        5 => QrShape { data: 86, ecc: 24, blocks: 2 },
+        _ => QrShape { data: 108, ecc: 16, blocks: 4 },
+    }
+}
+
+/// A product in the field of 256 that QR codes count in.
+priv fn qr_times(x: u64, y: u64) -> u64 {
+    let z: u64 = 0
+    let i: u64 = 8
+    while i > 0 {
+        i -= 1
+        z = ((z << 1) ^ ((z >> 7) * 0x11D)) & 0xFF
+        if (y >> i) & 1 == 1 { z = z ^ x }
+    }
+    z
+}
+
+/// The Reed-Solomon bytes that protect `data`.
+priv fn qr_guard(data: Vec<u64>, n: u64) -> Vec<u64> {
+    let divisor: Vec<u64> = Vec.filled(n, 0u64)
+    divisor[n - 1] = 1
+    let root: u64 = 1
+    for _ in 0..n {
+        for j in 0..n {
+            divisor[j] = qr_times(divisor[j], root)
+            if j + 1 < n { divisor[j] = divisor[j] ^ divisor[j + 1] }
+        }
+        root = qr_times(root, 2)
+    }
+    let rest: Vec<u64> = Vec.filled(n, 0u64)
+    for b in data {
+        let factor = b ^ rest[0]
+        for j in 0..n - 1 { rest[j] = rest[j + 1] }
+        rest[n - 1] = 0
+        for j in 0..n { rest[j] = rest[j] ^ qr_times(divisor[j], factor) }
+    }
+    rest
+}
+
+priv fn qr_put(mut bits: Vec<u64>, v: u64, n: u64) {
+    let i = n
+    while i > 0 {
+        i -= 1
+        bits.push((v >> i) & 1)
+    }
+}
+
+/// All bytes of the symbol in the order in which they are laid down.
+priv fn qr_words(text: [u8], shape: QrShape) -> Vec<u64> {
+    let bits: Vec<u64> = []
+    qr_put(mut bits, 4, 4)
+    qr_put(mut bits, text.len(), 8)
+    for b in text { qr_put(mut bits, b.to_u64(), 8) }
+    let room = shape.data * 8
+    for _ in 0..4 { if bits.len() < room { bits.push(0) } }
+    while bits.len() % 8 != 0 { bits.push(0) }
+    let data: Vec<u64> = []
+    for i in 0..bits.len() / 8 {
+        let v: u64 = 0
+        for j in 0..8 { v = (v << 1) | bits[i * 8 + j] }
+        data.push(v)
+    }
+    let pad: u64 = 0xEC
+    while data.len() < shape.data {
+        data.push(pad)
+        pad = pad ^ 0xEC ^ 0x11
+    }
+    let each = shape.data / shape.blocks
+    let parts: Vec<Vec<u64>> = []
+    let guards: Vec<Vec<u64>> = []
+    for k in 0..shape.blocks {
+        let part: Vec<u64> = [data[k * each + i] for i in 0..each]
+        guards.push(qr_guard(part.clone(), shape.ecc))
+        parts.push(part)
+    }
+    let out: Vec<u64> = []
+    for i in 0..each { for k in 0..shape.blocks { out.push(parts[k][i]) } }
+    for i in 0..shape.ecc { for k in 0..shape.blocks { out.push(guards[k][i]) } }
+    out
+}
+
+/// A module that belongs to the symbol's frame.
+priv fn qr_fix(mut cells: Vec<u8>, mut fixed: Vec<bool>, side: u64, x: u64, y: u64, dark: bool) {
+    cells[y * side + x] = if dark { 1u8 } else { 0u8 }
+    fixed[y * side + x] = true
+}
+
+priv fn qr_far(a: u64, b: u64) -> u64 { if a > b { a - b } else { b - a } }
+
+priv fn qr_bit(format: u64, i: u64) -> bool { (format >> i) & 1 == 1 }
+
+pub fn qr_side(cells: Vec<u8>) -> u64 {
+    let n: u64 = 0
+    while n * n < cells.len() { n += 1 }
+    n
+}
+
+pub fn qr(text: str) -> Vec<u8> {
+    let bytes = std.bytes.of_str(text)
+    let version: u64 = 1
+    while version <= 6 && bytes.len() + 2 > qr_shape(version).data { version += 1 }
+    if version > 6 || bytes.is_empty() { return [] }
+    let side = version * 4 + 17
+    let cells: Vec<u8> = Vec.filled(side * side, 0u8)
+    let fixed: Vec<bool> = Vec.filled(side * side, false)
+    for i in 0..side {
+        qr_fix(mut cells, mut fixed, side, 6, i, i % 2 == 0)
+        qr_fix(mut cells, mut fixed, side, i, 6, i % 2 == 0)
+    }
+    // The three finders, each with its clear edge.
+    for (cx, cy) in [(3u64, 3u64), (side - 4, 3u64), (3u64, side - 4)] {
+        for dy in 0..9 {
+            for dx in 0..9 {
+                if cx + dx < 4 || cy + dy < 4 { continue }
+                let (x, y) = (cx + dx - 4, cy + dy - 4)
+                if x >= side || y >= side { continue }
+                let ring = std.num.max(qr_far(x, cx), qr_far(y, cy))
+                qr_fix(mut cells, mut fixed, side, x, y, ring != 2 && ring != 4)
+            }
+        }
+    }
+    if version > 1 {
+        let c = version * 4 + 10
+        for dy in 0..5 { for dx in 0..5 { qr_fix(mut cells, mut fixed, side, c + dx - 2, c + dy - 2, std.num.max(qr_far(dx, 2), qr_far(dy, 2)) != 1) } }
+    }
+    // Level M and the first mask, as the format's fifteen bits.
+    let format: u64 = 0x5412
+    for i in 0..6 { qr_fix(mut cells, mut fixed, side, 8, i, qr_bit(format, i)) }
+    qr_fix(mut cells, mut fixed, side, 8, 7, qr_bit(format, 6))
+    qr_fix(mut cells, mut fixed, side, 8, 8, qr_bit(format, 7))
+    qr_fix(mut cells, mut fixed, side, 7, 8, qr_bit(format, 8))
+    for i in 9..15 { qr_fix(mut cells, mut fixed, side, 14 - i, 8, qr_bit(format, i)) }
+    for i in 0..8 { qr_fix(mut cells, mut fixed, side, side - 1 - i, 8, qr_bit(format, i)) }
+    for i in 8..15 { qr_fix(mut cells, mut fixed, side, 8, side - 15 + i, qr_bit(format, i)) }
+    qr_fix(mut cells, mut fixed, side, 8, side - 8, true)
+    // The bytes go up and down in pairs of columns, from the right.
+    let words = qr_words(bytes, qr_shape(version))
+    let at: u64 = 0
+    let right = side - 1
+    loop {
+        if right == 6 { right = 5 }
+        let up = ((right + 1) & 2) == 0
+        for v in 0..side {
+            for j in 0..2 {
+                let x = right - j
+                let y = if up { side - 1 - v } else { v }
+                if fixed[y * side + x] { continue }
+                let dark = at < words.len() * 8 && (words[at / 8] >> (7 - at % 8)) & 1 == 1
+                at += 1
+                if dark != ((x + y) % 2 == 0) { cells[y * side + x] = 1u8 }
+            }
+        }
+        if right < 2 { break }
+        right -= 2
+    }
+    cells
+}

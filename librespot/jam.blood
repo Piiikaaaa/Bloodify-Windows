@@ -10,6 +10,8 @@ pub struct Jam {
     pub link: str
     /// How many are in it, this account too.
     pub members: u64
+    /// Their names and pictures.
+    pub faces: Vec<(str, str)>
 }
 
 priv fn read_jam(b: [u8]) -> Jam fails { Error } {
@@ -19,7 +21,9 @@ priv fn read_jam(b: [u8]) -> Jam fails { Error } {
     if id.is_empty() || token.is_empty() { fail Error.Garbled { doing: DOING_JAM, why: "no Jam in the answer" } }
     let url = text_at(v, "join_session_url")
     let link = if url.starts_with("https://") { url } else { "https://open.spotify.com/socialsession/$token" }
-    Jam { id, link, members: count_at(v, "session_members") }
+    let members = count_at(v, "session_members")
+    let faces: Vec<(str, str)> = [(text_at(v, "session_members/$i/display_name"), text_at(v, "session_members/$i/image_url")) for i in 0..members]
+    Jam { id, link, members, faces }
 }
 
 /// Starts a Jam where the music plays, or tells of the one the account is in already. That is another device than

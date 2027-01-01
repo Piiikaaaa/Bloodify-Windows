@@ -74,6 +74,8 @@ priv struct Me {
     priv message_id: u32 = 0
     priv last_from: str = ""
     priv last_id: u32 = 0
+    /// Those in a Jam may only put songs in line.
+    priv guests_wait: bool = false
 }
 
 @derive(Copy)
@@ -158,6 +160,9 @@ pub fn Session.appear(mut s: Session, name: str) needs { World } fails { Error }
     s.live.me.name = name.clone()
     if !s.live.connection.is_empty() { me_announce(mut s, .NewDevice)? }
 }
+
+/// Whether those in a Jam may pause, skip and change what plays here.
+pub fn Session.guests_may_steer(mut s: Session, on: bool) { s.live.me.guests_wait = !on }
 
 /// Tells Spotify what plays here now, at every new song, pause, seek or change of the queue; `.None` when this
 /// device stops being the one that plays.
@@ -313,11 +318,14 @@ priv fn me_announce(mut s: Session, reason: Reason) needs { World } fails { Erro
     }
 }
 
+priv fn steers(endpoint: str) -> bool { endpoint == "pause" || endpoint == "resume" || endpoint == "skip_next" || endpoint == "skip_prev" || endpoint == "seek_to" || endpoint == "play" || endpoint == "set_shuffling_context" || endpoint == "set_repeating_context" || endpoint == "set_repeating_track" }
+
 /// What another device wants, from the JSON it sends. Notes who asked, which Spotify wants to hear back.
 priv fn read_command(v: std.json.Value, mut me: Me) -> Option<Command> {
     me.last_from = text_at(v, "sent_by_device_id")
     me.last_id = number_at(v, "message_id").to_u32()
     let .Some(c) = dig(v, "command") else { return .None }
+    if me.guests_wait && me.last_from.starts_with("social-connect-") && steers(text_at(c, "endpoint")) { return .None }
     match text_at(c, "endpoint") {
         "pause" => .Some(.Pause),
         "resume" => .Some(.Resume),

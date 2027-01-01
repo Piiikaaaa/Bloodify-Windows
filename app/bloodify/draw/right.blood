@@ -84,60 +84,198 @@ fn draw_glimpse(mut v: ui.View<Msg>, look: Look, s: State, vs: Vec<Verse>, song:
 }
 
 fn draw_queue(mut v: ui.View<Msg>, look: Look, s: State) {
-    let h = s.main_h()
     let off = std.f32.min(s.right_scroll, s.line_most())
+    v.stack("queue", ui.Box { h: .Fill }) { v =>
+        v.col("all", ui.Box { h: .Fill, gap: 0.0 }) { v =>
+            queue_tabs(mut v, s)
+            if s.queue_tab == 1 { heard_lines(mut v, look, s, off) } else {
+                if s.jam is .Some(_) { jam_head(mut v, look, s) }
+                if s.playing_shown() { playing_now(mut v, look, s) }
+                if s.promo_shown() { jam_promo(mut v, s) }
+                queue_lines(mut v, look, s, off)
+            }
+        }
+    }
+    v.on_input { move e => list_input(e, s, .RightScroll(wheel_of(e))) }
+}
+
+fn queue_tabs(mut v: ui.View<Msg>, s: State) {
+    v.row("tabs", ui.Box { h: px(TABS_H), gap: 20.0, align: .Center, pad: ui.Insets { left: 20.0, top: 0.0, right: 12.0, bottom: 0.0 } }) { v =>
+        for i in 0u64..2 {
+            let on = s.queue_tab == i
+            v.col_ix(i, ui.Box { w: .Hug, gap: 4.0, align: .Center }) { v =>
+                v.on_click(.QueueTab(i))
+                v.text("t", if i == 0 { "Cola" } else { "Escuchado recientemente" }, v.style(type_of(s.sk(), 14.5, HALF, if on { TEXT } else { DIM })))
+                v.rect("u", ui.Box { w: px(if on { 28.0 } else { 0.0 }), h: px(2.0), style: v.style(ui.Style { bg: .Some(s.sk().ink(BLOOD)) }) })
+            }
+        }
+        v.space()
+        icon(mut v, s.sk(), s.way(), "x", "xmark", "Close the panel", 32.0, 12.0, DIM, .Show(.Queue))
+    }
+}
+
+/// A pill with only its edge, as the Jam's buttons are.
+fn pill_edge(mut v: ui.View<Msg>, sk: Skin, key: str, label: str, move msg: Msg) {
+    v.row(key, ui.Box { w: .Hug, h: px(34.0), align: .Center, pad: ui.Insets.xy(18.0, 0.0), style: v.style(ui.Style { corners: .Capsule, border_w: 1.0, border: .Some(sk.white(0.3)), bg: .Some(ui.Color.clear()), hover_bg: .Some(sk.white(0.09)) }) }) { v =>
+        v.on_click(msg)
+        v.text("t", label, v.style(type_of(sk, 14.0, HALF, TEXT)))
+    }
+}
+
+fn jam_head(mut v: ui.View<Msg>, look: Look, s: State) {
+    let host = if s.who is .In { name } { name.clone() } else { "" }
+    v.col("jam", ui.Box { h: px(s.jam_h()), gap: 0.0, pad: ui.Insets { left: 20.0, top: 0.0, right: 16.0, bottom: 0.0 } }) { v =>
+        v.row("name", ui.Box { h: px(40.0), align: .Center }) { v => line(mut v, "t", if host.is_empty() { "Jam" } else { "Jam de $host" }, .Fill, type_of(s.sk(), 22.0, BOLD, TEXT)) }
+        v.row("who", ui.Box { h: px(JAM_HEAD_H - 40.0), gap: 10.0, align: .Center }) { v =>
+            for i in 0..std.num.min(s.jam_faces.len(), 4) {
+                v.col_ix(i, ui.Box { w: px(34.0), h: px(34.0) }) { v => cover(mut v, s.sk(), look, "c", s.jam_faces[i].1, s.jam_faces[i].0, 34.0, 17.0) }
+            }
+            pill_edge(mut v, s.sk(), "invite", "Invitar", .JamCard(!s.jam_card))
+            pill_edge(mut v, s.sk(), "end", "Finalizar", .JamEnd)
+        }
+        if s.jam_card { jam_card(mut v, s) }
+        if s.jam_lock_shown() {
+            v.row("lock", ui.Box { h: px(JAM_LOCK_H), gap: 12.0, align: .Center }) { v =>
+                v.col("w", ui.Box { gap: 0.0 }) { v =>
+                    line(mut v, "a", "Permitir que otras personas cambien", .Fill, type_of(s.sk(), 13.5, REGULAR, TEXT))
+                    line(mut v, "b", "lo que está sonando", .Fill, type_of(s.sk(), 13.5, REGULAR, TEXT))
+                }
+                toggle_knob(mut v, s.sk(), "t", !s.jam_locked, .JamLock)
+            }
+        }
+    }
+}
+
+fn toggle_knob(mut v: ui.View<Msg>, sk: Skin, key: str, on: bool, move msg: Msg) {
+    v.row(key, ui.Box { w: px(34.0), h: px(20.0), align: .Center, justify: if on { .End } else { .Start }, pad: ui.Insets.xy(3.0, 0.0), style: v.style(ui.Style { corners: .Capsule, bg: .Some(if on { sk.ink(BLOOD) } else { sk.white(0.3) }) }) }) { v =>
+        v.on_click(msg)
+        v.rect("k", ui.Box { w: px(14.0), h: px(14.0), style: v.style(ui.Style { corners: .Capsule, bg: .Some(ui.Color.from_rgb(0xffffff, 1.0)) }) })
+    }
+}
+
+fn jam_card(mut v: ui.View<Msg>, s: State) {
+    v.col("card", ui.Box { h: px(JAM_CARD_H), gap: 0.0, pad: ui.Insets { left: 0.0, top: 0.0, right: 0.0, bottom: 10.0 } }) { v =>
+        v.col("in", ui.Box { h: .Fill, gap: 0.0, pad: ui.Insets.xy(14.0, 10.0), style: v.style(ui.Style { radius: 10.0, bg: .Some(s.sk().white(0.07)) }) }) { v =>
+            v.row("h", ui.Box { h: px(26.0), align: .Center }) { v =>
+                line(mut v, "t", "Invita a amigos a tu Jam", .Fill, type_of(s.sk(), 14.5, HALF, TEXT))
+                icon(mut v, s.sk(), s.way(), "x", "xmark", "Close", 24.0, 10.0, DIM, .JamCard(false))
+            }
+            line(mut v, "a", "Copia el enlace y compártelo con tus amigos", .Fill, type_of(s.sk(), 12.5, REGULAR, DIM))
+            line(mut v, "b", "o pídeles que escaneen el código QR.", .Fill, type_of(s.sk(), 12.5, REGULAR, DIM))
+            v.row("row", ui.Box { h: .Fill, gap: 18.0, align: .Center, justify: .Center }) { v =>
+                v.row("copy", ui.Box { w: .Hug, h: px(36.0), align: .Center, pad: ui.Insets.xy(16.0, 0.0), style: v.style(ui.Style { corners: .Capsule, bg: .Some(ui.Color.from_rgb(0xffffff, 1.0)), hover_bg: .Some(ui.Color.from_rgb(0xe4e4e4, 1.0)) }) }) { v =>
+                    v.on_click(.JamCopy)
+                    v.text("t", "Copiar enlace", v.style(ui.Style { color: .Some(ui.Color.from_rgb(0x000000, 1.0)), font: ui.Font.sized(14.0, HALF) }))
+                }
+                if !s.jam_qr.is_empty() { qr_picture(mut v, s) }
+            }
+        }
+    }
+}
+
+/// Dark runs on white, with the clear edge that readers want.
+fn qr_picture(mut v: ui.View<Msg>, s: State) {
+    let side = qr_side(s.jam_qr)
+    let m = s.way().snap(std.f32.max(std.f32.round(128.0 / (side + 6).to_f32()), 2.0))
+    let all = m * (side + 6).to_f32()
+    v.col("qr", ui.Box { w: px(all), h: px(all), gap: 0.0, pad: ui.Insets.all(m * 3.0), style: v.style(ui.Style { radius: 8.0, bg: .Some(ui.Color.from_rgb(0xffffff, 1.0)) }) }) { v =>
+        for y in 0..side {
+            v.row_ix(y, ui.Box { h: px(m), gap: 0.0 }) { v =>
+                let x: u64 = 0
+                while x < side {
+                    let dark = s.jam_qr[y * side + x]
+                    let end = x + 1
+                    while end < side && s.jam_qr[y * side + end] == dark { end += 1 }
+                    v.col_ix(x, ui.Box { w: px(m * (end - x).to_f32()), h: px(m), style: v.style(ui.Style { bg: .Some(if dark == 1 { ui.Color.from_rgb(0x000000, 1.0) } else { ui.Color.clear() }) }) }) { _v => {} }
+                    x = end
+                }
+            }
+        }
+    }
+}
+
+fn playing_now(mut v: ui.View<Msg>, look: Look, s: State) {
+    let .Some(song) = s.song_now() else { return }
+    v.col("now", ui.Box { h: px(PLAYING_H), gap: 0.0, pad: ui.Insets { left: 20.0, top: 0.0, right: 14.0, bottom: 0.0 } }) { v =>
+        v.row("h", ui.Box { h: px(36.0), align: .Center }) { v => line(mut v, "t", "Sonando", .Fill, type_of(s.sk(), 15.5, HALF, TEXT)) }
+        v.row("r", ui.Box { h: px(PLAYING_H - 36.0), gap: 12.0, align: .Center }) { v =>
+            cover(mut v, s.sk(), look, "c", song.cover, song.album, 48.0, 4.0)
+            v.col("w", ui.Box { gap: 1.0 }) { v =>
+                line(mut v, "t", song.name, .Fill, type_of(s.sk(), 15.5, MEDIUM, BRIGHT))
+                line(mut v, "b", song.by, .Fill, type_of(s.sk(), 14.0, REGULAR, DIM))
+            }
+        }
+    }
+}
+
+fn jam_promo(mut v: ui.View<Msg>, s: State) {
+    v.col("promo", ui.Box { h: px(PROMO_H), gap: 0.0, pad: ui.Insets { left: 20.0, top: 4.0, right: 16.0, bottom: 8.0 } }) { v =>
+        v.col("in", ui.Box { h: .Fill, gap: 0.0, pad: ui.Insets.xy(14.0, 8.0), style: v.style(ui.Style { radius: 10.0, bg: .Some(s.sk().white(0.07)) }) }) { v =>
+            v.row("h", ui.Box { h: px(22.0), align: .Center }) { v =>
+                line(mut v, "t", "Invita a otros a tu Jam y escuchad", .Fill, type_of(s.sk(), 13.0, REGULAR, DIM))
+                icon(mut v, s.sk(), s.way(), "x", "xmark", "Close", 24.0, 10.0, DIM, .JamPromoClose)
+            }
+            line(mut v, "b", "música juntos desde cualquier sitio.", .Fill, type_of(s.sk(), 13.0, REGULAR, DIM))
+            v.row("row", ui.Box { h: .Fill, align: .End }) { v => pill(mut v, s.sk(), "start", "Empezar una Jam", "", true, .JamStart) }
+        }
+    }
+}
+
+fn queue_lines(mut v: ui.View<Msg>, look: Look, s: State, off: f32) {
+    let h = s.main_h()
+    let head = s.queue_head()
     let goal = if s.drag is .Some(d) && d.live { s.target(d) } else { Target.Nowhere }
     let mine = s.queue.mine.len()
-    v.stack("queue", ui.Box { h: .Fill }) { v =>
+    v.row("title", ui.Box { h: px(NEXT_H), gap: 12.0, align: .Center, pad: ui.Insets { left: 20.0, top: 0.0, right: 14.0, bottom: 0.0 } }) { v =>
+        line(mut v, "t", if mine > 0 { "En la cola" } else if s.queue.rest.is_empty() { "No hay nada después" } else { "A continuación" }, .Fill, type_of(s.sk(), 15.5, HALF, TEXT))
+        if mine > 0 { pill_small(mut v, s.sk(), "clear", "Borrar", .Act(.Unline)) }
+    }
+    v.stack("lines", ui.Box { h: .Fill, style: v.style(ui.Style { clip_children: true }) }) { v =>
         // Only what shows is made: the lines have fixed places.
-        let rows: f32 = s.line_top(true) - off
         for i in 0..mine {
-            let y = rows + i.to_f32() * LINE_ROW
+            let y = i.to_f32() * LINE_ROW - off
             if y > 0.0 - LINE_ROW && y < h { draw_line(mut v, look, s, s.queue.mine[i], y, goal) }
         }
-        let top = s.line_top(false) - off
+        let top = s.line_top(false) - head - off
         let first = if top < 0.0 { ((0.0 - top) / LINE_ROW).to_u64() } else { 0 }
         for i in first..std.num.min(first + (h / LINE_ROW).to_u64() + 2, s.queue.rest.len()) {
             draw_line(mut v, look, s, s.queue.rest[i], top + i.to_f32() * LINE_ROW, goal)
         }
-        v.col("heads", ui.Box { h: .Fill, pad: ui.Insets { left: 20.0, top: 0.0, right: 12.0, bottom: 0.0 } }) { v =>
-            v.spacer("s", .Fill, px(std.f32.max(18.0 - off, 0.0)))
-            if off < 18.0 + 24.0 { line(mut v, "now", "Now playing", .Fill, type_of(s.sk(), 15.5, HALF, TEXT)) }
+        let y = top - 44.0
+        if mine > 0 && s.queue.rest.len() > 0 && y > -40.0 && y < h {
+            at_y(mut v, "head2", y, 40.0) { v => line(mut v, "t", "A continuación", .Fill, type_of(s.sk(), 15.5, HALF, TEXT)) }
         }
-        // Jam: others join with Spotify's own app and put songs in line.
-        if s.who is .In { .. } && off < 18.0 {
-            at_y(mut v, "jam", 14.0 - off, 26.0) { v =>
-                v.spacer("s", .Fill, px(1.0))
-                if s.jam is .Some((_, _, n)) {
-                    pill_small(mut v, s.sk(), "copy", "Jam ($n): copy link", .JamCopy)
-                    pill_small(mut v, s.sk(), "end", "End", .JamEnd)
-                } else { pill_small(mut v, s.sk(), "start", "Start a Jam", .JamStart) }
-            }
+        if goal is .LineEnd && s.drag is .Some(d) && d.y < s.h - BAR_H {
+            at_y(mut v, "end", mine.to_f32() * LINE_ROW - off - 1.0, 2.0) { v => v.rect("l", ui.Box { h: px(2.0), style: v.style(ui.Style { corners: .Capsule, bg: .Some(s.sk().ink(BRIGHT)) }) }) }
         }
-        if s.song_now() is .Some(song) && off < LINE_TOP {
-            at_y(mut v, "nowrow", 48.0 - off, 64.0) { v =>
-                cover(mut v, s.sk(), look, "c", song.cover, song.album, 56.0, 6.0)
-                v.col("w", ui.Box { gap: 1.0 }) { v =>
-                    line(mut v, "t", song.name, .Fill, type_of(s.sk(), 16.0, MEDIUM, BRIGHT))
-                    line(mut v, "b", song.by, .Fill, type_of(s.sk(), 14.0, REGULAR, DIM))
+    }
+}
+
+/// What was heard since Bloodify was opened, the latest first. A click plays it again.
+fn heard_lines(mut v: ui.View<Msg>, look: Look, s: State, off: f32) {
+    let n = s.queue.past.len()
+    if n == 0 {
+        v.col("none", ui.Box { h: .Fill, align: .Center, justify: .Center }) { v => v.text("t", "Todavía no has escuchado nada", v.style(type_of(s.sk(), 14.0, MEDIUM, FAINT))) }
+        return
+    }
+    let h = s.main_h()
+    v.stack("heard", ui.Box { h: .Fill, style: v.style(ui.Style { clip_children: true }) }) { v =>
+        let first = (off / LINE_ROW).to_u64()
+        for i in first..std.num.min(first + (h / LINE_ROW).to_u64() + 2, n) {
+            let e = s.queue.past[n - 1 - i]
+            let song = s.lib.songs.get(e.song)
+            at_y(mut v, "p$i", i.to_f32() * LINE_ROW - off, LINE_ROW) { v =>
+                v.row("r", ui.Box { h: px(LINE_ROW), gap: 12.0, align: .Center, style: v.style(ui.Style { radius: 8.0, bg: .Some(ui.Color.clear()), hover_bg: .Some(s.sk().white(0.07)) }) }) { v =>
+                    v.on_click(.PlayAgain(e.song))
+                    cover(mut v, s.sk(), look, "c", song.cover, song.album, 40.0, 4.0)
+                    v.col("w", ui.Box { gap: 0.0 }) { v =>
+                        line(mut v, "t", song.name, .Fill, type_of(s.sk(), 14.5, REGULAR, TEXT))
+                        line(mut v, "b", song.by, .Fill, type_of(s.sk(), 14.0, REGULAR, DIM))
+                    }
                 }
             }
         }
-        if off < LINE_TOP {
-            at_y(mut v, "head1", LINE_TOP - 46.0 - off, 40.0) { v =>
-                line(mut v, "t", if mine > 0 { "Next in line" } else if s.queue.rest.is_empty() { "Nothing after this" } else { s.next_from() }, .Fill, type_of(s.sk(), 15.5, HALF, TEXT))
-                if mine > 0 { pill_small(mut v, s.sk(), "clear", "Clear", .Act(.Unline)) }
-            }
-        }
-        let y = s.line_top(false) - 44.0 - off
-        if mine > 0 && s.queue.rest.len() > 0 && y > -40.0 && y < h {
-            at_y(mut v, "head2", y, 40.0) { v => line(mut v, "t", s.next_from(), .Fill, type_of(s.sk(), 15.5, HALF, TEXT)) }
-        }
-        if goal is .LineEnd && s.drag is .Some(d) && d.y < s.h - BAR_H {
-            at_y(mut v, "end", s.line_top(true) + mine.to_f32() * LINE_ROW - off - 1.0, 2.0) { v => v.rect("l", ui.Box { h: px(2.0), style: v.style(ui.Style { corners: .Capsule, bg: .Some(s.sk().ink(BRIGHT)) }) }) }
-        }
     }
-    v.on_input { move e => list_input(e, s, .RightScroll(wheel_of(e))) }
 }
 
 /// A row at a height of the panel's own.
