@@ -117,6 +117,19 @@ fn setting(mut v: ui.View<Msg>, sk: Skin, key: str, title: str, about: str) {
     }
 }
 
+/// What the line about updates says.
+fn State.upd_words(s: State) -> str {
+    if !s.upd_new.is_empty() && s.upd != 4 { return tf(s.lang, "Version {} is ready to install", "${s.upd_new}") }
+    match s.upd {
+        1 => s.sk().t("Looking for updates…"),
+        2 => tf(s.lang, "You have the latest version ({})", "${s.upd_now}"),
+        4 => s.sk().t("Downloading the update…"),
+        5 => s.sk().t("Couldn't look for updates. Check your connection."),
+        7 => s.sk().t("This copy can't update itself"),
+        _ => tf(s.lang, "Version {}", "${s.upd_now}"),
+    }
+}
+
 fn draw_settings(mut v: ui.View<Msg>, look: Look, s: State) {
     v.col("h", ui.Box { h: .Fill, max_w: 760.0, gap: 0.0, pad: ui.Insets { left: 32.0, top: PAGE_TOP, right: 32.0, bottom: 0.0 } }) { v =>
         v.text_box("t", s.sk().t("Settings"), .Fill, px(64.0), v.style(type_of(s.sk(), 46.0 * look.title, TITLES, 0xffffff)))
@@ -158,6 +171,14 @@ fn draw_settings(mut v: ui.View<Msg>, look: Look, s: State) {
                         }
                     }
                 }
+            }
+        }
+        if s.upd != 0 {
+            v.rect("l9", ui.Box { h: px(1.0), style: v.style(ui.Style { bg: .Some(s.sk().white(0.07)) }) })
+            v.row("update", ui.Box { h: px(68.0), align: .Center }) { v =>
+                setting(mut v, s.sk(), "s", "Updates", s.upd_words())
+                if !s.upd_new.is_empty() { pill(mut v, s.sk(), "b", "Update now", "", true, .UpdateOpen) }
+                else if s.upd != 7 { pill(mut v, s.sk(), "b", "Check for updates", "", false, .UpdateLook) }
             }
         }
         if s.solo_here() {

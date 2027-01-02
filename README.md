@@ -22,7 +22,7 @@ Un reproductor de Spotify pequeño y rápido, escrito en [Blood](https://blood-l
 
 ## Actualizaciones
 
-Al arrancar, y cada 6 horas, la app mira si hay una versión nueva y **te pregunta antes de actualizar**. Si aceptas, la descarga, comprueba que ha llegado íntegra y se reinicia. Si dices que no, te lo vuelve a preguntar la próxima vez que la abras.
+La app mira si hay una versión nueva al arrancar y cada 6 horas. Cuando la hay, sale una **flecha de descarga arriba a la derecha**: al pulsarla te pregunta si quieres **actualizar ahora** o no. Nada se descarga sin que lo aceptes. Al aceptar, comprueba que la descarga ha llegado íntegra y se reinicia. También puedes buscar en **Ajustes → Actualizaciones**, sin cerrar la app.
 
 ## Qué hace
 

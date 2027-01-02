@@ -35,6 +35,12 @@ pub enum Msg {
     /// The answer to "Do you want to join this Jam?".
     JamAccept
     JamDecline
+    /// What the updater says; `state` as `win/update.h` numbers them.
+    UpdateNews { state: u8, now: str, latest: str }
+    UpdateLook
+    UpdateOpen
+    UpdateNow
+    UpdateLater
     /// Join with the link that was copied.
     JamPaste
     Lang(u8)
@@ -559,6 +565,12 @@ pub struct State {
     pub jam_mine: bool = true
     /// An invitation that waits for an answer: its pass and who invites.
     pub jam_invite: Option<(str, str)> = .None
+    /// 0 while there is no updater; then as `win/update.h` numbers them.
+    pub upd: u8 = 0
+    pub upd_now: str = ""
+    /// A newer version that is known, and whether its question is on the screen.
+    pub upd_new: str = ""
+    pub upd_ask: bool = false
     /// The link typed into the search that was asked about last.
     pub jam_typed: str = ""
     pub jam_faces: Vec<(str, str)> = []
@@ -748,5 +760,6 @@ pub enum Wish { Fullscreen, Copy(str), Folder, DragWindow, ZoomWindow, Reveal(st
     PasteKey, WatchKey,
     /// The clipboard is looked at for a Jam's link; `true` when the person asked for that.
     PeekJam(bool),
+    Updater(u8),
     /// The licences of what is built in, shown in Explorer.
     Licences }

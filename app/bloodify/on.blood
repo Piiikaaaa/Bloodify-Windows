@@ -96,6 +96,28 @@ priv fn State.happen(mut s: State, move m: Msg, mut cmds: ui.Cmds<Msg>) {
             s.say("Joining the Jam…", .Plain, mut cmds)
         }
         .JamDecline => s.jam_invite = .None
+        .UpdateNews { state, now, latest } => {
+            s.upd = state
+            if !now.is_empty() { s.upd_now = now.clone() }
+            if state == 2 || state == 3 { s.upd_new = if state == 3 { latest.clone() } else { "" } }
+            if state == 6 {
+                s.upd_ask = false
+                s.say(tf(s.lang, "Could not update to version {}.", s.upd_new), .Plain, mut cmds)
+            }
+        }
+        .UpdateLook => if s.upd != 1 && s.upd != 4 {
+            s.upd = 1
+            s.wishes.push(.Updater(1))
+        }
+        .UpdateOpen => if !s.upd_new.is_empty() {
+            s.close_all()
+            s.upd_ask = true
+        }
+        .UpdateNow => if !s.upd_new.is_empty() && s.upd != 4 {
+            s.upd = 4
+            s.wishes.push(.Updater(2))
+        }
+        .UpdateLater => s.upd_ask = false
         .JamPaste => s.wishes.push(.PeekJam(true))
         .Lang(l) => s.lang = l
         .JamCopy => if s.jam is .Some((_, link, _)) {
@@ -403,6 +425,10 @@ priv fn State.happen(mut s: State, move m: Msg, mut cmds: ui.Cmds<Msg>) {
             }
         }
         .Close => {
+            if s.upd_ask {
+                s.upd_ask = false
+                return
+            }
             if s.jam_invite is .Some(_) {
                 s.jam_invite = .None
                 return

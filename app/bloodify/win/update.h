@@ -1,6 +1,6 @@
 // Updates from the releases of a GitHub repository. `update.txt` beside the program names it ("owner/name") and the
 // program's own version; a build without that file never looks. The release workflow writes it.
-// Of a newer release the person is asked. After a yes it is fetched into `.update` beside the program, checked against its
+// A newer release is shown in the window, which asks. After a yes it is fetched into `.update` beside the program, checked against its
 // SHA-256, and takes the program's place at the next start, which follows at once, before anything of it is open.
 #pragma once
 #include <winhttp.h>
@@ -188,14 +188,15 @@ static bool up_unpack(const wchar_t *zip, const wchar_t *into) {
     CloseHandle(p.hProcess);
     return good;
 }
-// The newest release's version, if it is newer than ours.
-static bool up_latest(const struct up_self *u, char latest[64]) {
+// The newest release's version: 1 it is newer than ours, 0 it isn't, -1 it couldn't be asked.
+static int up_look(const struct up_self *u, char latest[64]) {
     char url[400];
     snprintf(url, sizeof url, "/%s/releases/latest/download/version.txt", u->repo);
-    if (!up_get(url, NULL, latest, 64)) return false;
+    if (!up_get(url, NULL, latest, 64)) return -1;
     latest[strcspn(latest, "\r\n ")] = 0;
-    return up_plain(latest, ".") && up_newer(latest, u->version);
+    return up_plain(latest, ".") ? up_newer(latest, u->version) : -1;
 }
+static bool up_latest(const struct up_self *u, char latest[64]) { return up_look(u, latest) == 1; }
 // Fetches that release. True once it is waiting for the next start.
 static bool up_fetch(const struct up_self *u, const char *latest) {
     char url[400], sum[200], ours[65];
@@ -250,54 +251,75 @@ static bool up_again(void) {
     CloseHandle(p.hProcess);
     return true;
 }
-// `texts` in the order of `lang.blood`.
-static int up_say(const wchar_t *const texts[6], const char *version, UINT kind) {
-    wchar_t text[400];
-    _snwprintf_s(text, 400, _TRUNCATE, texts[atomic_load(&g_lang)], version);
-    return MessageBoxW(NULL, text, L"Bloodify", kind | MB_SETFOREGROUND | MB_TOPMOST);
-}
+// ---- what the window shows and asks for. The asking is its own (`draw_update`); here is only what it needs to know.
+
+// As `state.blood` numbers them. `UP_READY`: this copy can update itself, and nothing has been looked for yet.
+enum { UP_CHECKING = 1, UP_CURRENT, UP_AVAILABLE, UP_FETCHING, UP_CHECK_FAILED, UP_FETCH_FAILED, UP_CANNOT, UP_READY };
+enum { UP_DO_CHECK = 1, UP_DO_FETCH };
+static SRWLOCK up_lock = SRWLOCK_INIT;
+static char up_both[160]; // our version, and the newer one if one is known, with a line break between
+static HANDLE up_wake;
+static _Atomic int up_wanted;
+static void (*up_tell)(int);
 static HWND up_window;
 static UINT up_restart; // the window's message that ends the program
-// Soon after the start, and every six hours: the program may stay by the clock for days. A version that was declined is
-// not asked about again until the next start.
+
+static void up_keep(const char *ours, const char *latest) {
+    AcquireSRWLockExclusive(&up_lock);
+    snprintf(up_both, sizeof up_both, "%s\n%s", ours, latest);
+    ReleaseSRWLockExclusive(&up_lock);
+}
+static uint64_t up_versions(uint8_t *out, size_t room) {
+    AcquireSRWLockShared(&up_lock);
+    size_t n = strlen(up_both);
+    if (n > room) n = 0;
+    memcpy(out, up_both, n);
+    ReleaseSRWLockShared(&up_lock);
+    return n;
+}
+static void up_do(int what) {
+    if (!up_wake) return;
+    atomic_store(&up_wanted, what);
+    SetEvent(up_wake);
+}
+// Soon after the start, every six hours (the program may stay by the clock for days), and when asked to. Nothing is
+// fetched unless the person asks for it.
 static DWORD WINAPI up_run(void *arg) {
     (void)arg;
     static struct up_self u;
-    if (!up_self(&u)) return 0;
-    char latest[64], declined[64] = "";
-    for (Sleep(15000);; Sleep(6 * 60 * 60 * 1000)) {
-        if (!up_latest(&u, latest) || !strcmp(latest, declined)) continue;
-        static const wchar_t *const ask[6] = {
-            L"A new version of Bloodify is out (%hs).\n\nUpdate now? The app will restart.",
-            L"Hay una versi\u00f3n nueva de Bloodify (%hs).\n\n\u00bfQuieres actualizar ahora? La app se reiniciar\u00e1.",
-            L"Une nouvelle version de Bloodify est disponible (%hs).\n\nMettre \u00e0 jour ? L'application red\u00e9marrera.",
-            L"Eine neue Version von Bloodify ist da (%hs).\n\nJetzt aktualisieren? Die App startet neu.",
-            L"\u00c8 disponibile una nuova versione di Bloodify (%hs).\n\nAggiornare ora? L'app si riavvier\u00e0.",
-            L"H\u00e1 uma nova vers\u00e3o do Bloodify (%hs).\n\nAtualizar agora? A app vai reiniciar." };
-        if (up_say(ask, latest, MB_YESNO | MB_ICONQUESTION) != IDYES) {
-            strcpy_s(declined, sizeof declined, latest);
+    if (!up_self(&u)) { up_tell(UP_CANNOT); return 0; }
+    char latest[64] = "";
+    up_keep(u.version, latest);
+    up_tell(UP_READY);
+    for (DWORD wait = 2000;; wait = 6 * 60 * 60 * 1000) {
+        WaitForSingleObject(up_wake, wait);
+        if (atomic_exchange(&up_wanted, 0) == UP_DO_FETCH && *latest) {
+            up_tell(UP_FETCHING);
+            if (up_fetch(&u, latest)) {
+                PostMessageW(up_window, up_restart, 0, 0);
+                return 0;
+            }
+            up_tell(UP_FETCH_FAILED);
             continue;
         }
-        if (up_fetch(&u, latest)) {
-            PostMessageW(up_window, up_restart, 0, 0);
-            return 0;
-        }
-        static const wchar_t *const failed[6] = {
-            L"Could not update to version %hs. You will be asked again later.",
-            L"No se ha podido actualizar a la versi\u00f3n %hs. Se volver\u00e1 a preguntar m\u00e1s tarde.",
-            L"Mise \u00e0 jour vers la version %hs impossible. On vous le redemandera plus tard.",
-            L"Update auf Version %hs fehlgeschlagen. Du wirst sp\u00e4ter erneut gefragt.",
-            L"Impossibile aggiornare alla versione %hs. Verr\u00e0 richiesto pi\u00f9 tardi.",
-            L"N\u00e3o foi poss\u00edvel atualizar para a vers\u00e3o %hs. Voltaremos a perguntar." };
-        up_say(failed, latest, MB_OK | MB_ICONWARNING);
+        up_tell(UP_CHECKING);
+        char found[64];
+        int is = up_look(&u, found);
+        if (is < 0) { up_tell(UP_CHECK_FAILED); continue; }
+        strcpy_s(latest, sizeof latest, is ? found : "");
+        up_keep(u.version, latest);
+        up_tell(is ? UP_AVAILABLE : UP_CURRENT);
     }
 }
-static void up_start(HWND window, UINT restart) {
+static void up_start(HWND window, UINT restart, void (*tell)(int)) {
     static bool begun;
     if (begun) return;
     begun = true;
     up_window = window;
     up_restart = restart;
+    up_tell = tell;
+    up_wake = CreateEventW(NULL, FALSE, FALSE, NULL);
+    if (!up_wake) return;
     HANDLE t = CreateThread(NULL, 0, up_run, NULL, 0, NULL);
     if (t) CloseHandle(t);
 }

@@ -49,6 +49,7 @@ pub fn draw(mut v: ui.View<Msg>, look: Look, s: State) {
         if s.dialog is .Some(d) { draw_dialog(mut v, s, d) }
         if s.halt is .Some(h) { draw_halt(mut v, s, h) }
         if s.jam_invite is .Some((_, host)) { draw_invite(mut v, s, host) }
+        if s.upd_ask { draw_update(mut v, s) }
         draw_toasts(mut v, s)
         if s.drag is .Some(d) && d.live { draw_dragged(mut v, s, d) }
         draw_tip(mut v, s)

@@ -1090,3 +1090,30 @@ test "in a narrow window the languages take several lines, and none is squeezed"
         let _ = r.w.step_with(r.s, mut ui.FakeShell {}, ui.OutlineText { advance: 7.0 }, { s, mut v => draw(mut v, look, s) })
     }
 }
+
+test "a newer version shows an arrow, which asks, and only a yes fetches it" {
+    let s = State {}
+    let cmds = ui.Cmds.new<Msg>()
+    on(mut s, .UpdateNews { state: 8, now: "1.0.12", latest: "" }, mut cmds)
+    assert s.upd_new.is_empty() && s.upd_now == "1.0.12"
+    on(mut s, .UpdateNews { state: 3, now: "1.0.12", latest: "1.0.13" }, mut cmds)
+    assert s.upd_new == "1.0.13" && !s.upd_ask && s.wishes.is_empty()
+    on(mut s, .UpdateOpen, mut cmds)
+    assert s.upd_ask
+    on(mut s, .UpdateLater, mut cmds)
+    assert !s.upd_ask && s.wishes.is_empty() && s.upd_new == "1.0.13"
+    on(mut s, .UpdateOpen, mut cmds)
+    on(mut s, .UpdateNow, mut cmds)
+    assert s.upd == 4 && s.wishes.any({ w => w is .Updater(_) })
+    on(mut s, .UpdateNews { state: 6, now: "1.0.12", latest: "1.0.13" }, mut cmds)
+    assert !s.upd_ask && s.upd_new == "1.0.13"
+    let look = a_look()
+    defer look.close()
+    let r = rig(look)
+    r.s.upd = 3
+    r.s.upd_new = "1.0.13"
+    r.s.upd_ask = true
+    r.s.place = .Settings
+    r.w.invalidate()
+    let _ = r.w.step_with(r.s, mut ui.FakeShell {}, ui.OutlineText { advance: 7.0 }, { s, mut v => draw(mut v, look, s) })
+}

@@ -481,3 +481,32 @@ fn draw_invite(mut v: ui.View<Msg>, s: State, host: str) {
         }
     }
 }
+
+/// Asks before updating: the arrow, which version, and the two answers.
+fn draw_update(mut v: ui.View<Msg>, s: State) {
+    draw_behind(mut v, s.sk(), 0.72)
+    let w = std.f32.min(400.0, s.w - 40.0)
+    let h: f32 = 308.0
+    let fetching = s.upd == 4
+    float(mut v, s.sk(), "update", (s.w - w) * 0.5, (s.h - h) * 0.4, w, h) { v =>
+        v.col("in", ui.Box { h: .Fill, gap: 8.0, align: .Center, pad: ui.Insets.all(24.0) }) { v =>
+            let round = v.style(ui.Style { corners: .Circle, gradient: .Some(ui.Gradient { from: s.sk().ink(BRIGHT), to: s.sk().ink(BLOOD), vertical: true }), shadow_blur: 24.0, shadow_dy: 6.0, shadow_alpha: 0.4 })
+            v.col("badge", ui.Box { w: px(72.0), h: px(72.0), align: .Center, justify: .Center, style: round }) { v =>
+                symbol(mut v, s.way(), "i", "arrow.down.circle", 40.0, 30.0, 2, ui.Color.from_rgb(s.sk().on_accent(), 1.0))
+            }
+            v.spacer("g", px(1.0), px(8.0))
+            v.text("t", s.sk().t("Update available"), v.style(type_of(s.sk(), 21.0, BOLD, TEXT)))
+            v.describe_heading()
+            v.text("a", tf2(s.lang, "Bloodify {} is ready. You have {2}.", "${s.upd_new}", "${s.upd_now}"), v.style(type_of(s.sk(), 14.5, REGULAR, DIM)))
+            v.text("b", s.sk().t(if fetching { "Downloading the update…" } else { "The app will restart." }), v.style(type_of(s.sk(), 14.5, REGULAR, DIM)))
+            v.row("deeds", ui.Box { h: .Fill, gap: 10.0, align: .End, justify: .Center }) { v =>
+                if fetching {
+                    pill(mut v, s.sk(), "no", "Hide", "", false, .UpdateLater)
+                } else {
+                    pill(mut v, s.sk(), "no", "Not now", "", false, .UpdateLater)
+                    pill(mut v, s.sk(), "yes", "Update now", "", true, .UpdateNow)
+                }
+            }
+        }
+    }
+}

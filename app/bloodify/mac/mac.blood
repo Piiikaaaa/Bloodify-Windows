@@ -46,6 +46,9 @@ pub extern service MacWindow {
     fn system_language() -> i32 = "bl_system_language"
     fn set_language(lang: i32) = "bl_set_language"
     fn jam_copied(mut out: [u8], asked: i32) -> u64 = "bl_jam_copied"
+    /// Windows only: our version and a newer one, and what to do: 1 look for one, 2 fetch it and start again.
+    fn update_versions(mut out: [u8]) -> u64 = "bl_update_versions"
+    fn update_do(what: i32) = "bl_update_do"
     /// The person wants less to move.
     fn still() -> i32 = "bl_still"
     /// Copies what helps to find out why nothing plays.

@@ -688,6 +688,12 @@ static void tray_menu(HWND w) {
     }
 }
 
+// ---- updates: the window shows them, `update.h` does them
+
+static void updated(int state) { say(44, state); }
+uint64_t bl_update_versions(uint8_t *out, size_t room) { return up_versions(out, room); }
+void bl_update_do(int32_t what) { up_do(what); }
+
 #define WAKE_TIMER 0xB100D
 static LRESULT CALLBACK beside(HWND w, UINT m, WPARAM a, LPARAM b, UINT_PTR id, DWORD_PTR data) {
     (void)id; (void)data;
@@ -753,7 +759,7 @@ int32_t bl_setup(uint64_t host) {
     // Add the buttons now; a later notification adds them again after Explorer starts afresh.
     setup_taskbar(g_window, true);
     take_media_keys();
-    up_start(g_window, RESTART_MSG);
+    up_start(g_window, RESTART_MSG, updated);
     return 1;
 }
 

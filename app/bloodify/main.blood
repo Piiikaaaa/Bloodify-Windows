@@ -292,6 +292,13 @@ priv fn window_loop(
                     s.go(.List(LOCAL))
                     changed = true
                 }
+            } else if what == 44 {
+                let b: [u8; 256] = [0; 256]
+                let k = MacWindow.update_versions(mut b)
+                let both = std.text.from_utf8_lossy(b[0..k])
+                let cut = both.find("\n") ?? both.len()
+                let latest = if cut < both.len() { "${both[cut + 1..]}" } else { "" }
+                q.push(.UpdateNews { state: value.to_u64().to_u8(), now: "${both[0..cut]}", latest })
             } else if what >= 20 { menu.push(said(what, value, s)) } else { q.push(said(what, value, s)) }
         }
         while script < mode.script.len() && (std.sys.Clock.now() - began) / 1_000_000 >= mode.script[script].0 {
@@ -409,6 +416,7 @@ priv fn window_loop(
                     let link = if k > 0 { std.text.from_utf8_lossy(b[0..k]) } else { "" }
                     if k > 0 || asked { let _ = library.try_send(.Ask(.JamLook(link, asked))) }
                 }
+                .Updater(what) => if std.os.target() is .Windows { MacWindow.update_do(what.to_u32().to_i32()) }
                 .PasteKey => {
                     let b: [u8; 512] = [0; 512]
                     let k = MacWindow.key_copied(mut b)
