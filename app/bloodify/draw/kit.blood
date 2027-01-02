@@ -37,7 +37,10 @@ fn Skin.white(k: Skin, a: f32) -> ui.Color { if k.light { ui.Color.from_rgb(0x00
 /// A ground of the window: nothing at all where the sky is to be seen through it.
 fn Skin.ground(k: Skin, rgb: u32) -> ui.Color { if k.sky { ui.Color.clear() } else { k.ink(rgb) } }
 /// The stage lies over the visual, which is dark: it keeps Bloodify's own colours.
-fn State.sk(s: State) -> Skin { if s.stage { Skin {} } else { s.skin } }
+fn State.sk(s: State) -> Skin {
+    let k = if s.stage { Skin {} } else { s.skin }
+    Skin { lang: s.lang, ..k }
+}
 
 /// Nearly black, a little warm.
 const BACK: u32 = 0x0a0708
@@ -259,7 +262,8 @@ fn switch(mut v: ui.View<Msg>, sk: Skin, way: Way, key: str, name: str, label: s
 }
 
 /// A pill with words in it.
-fn pill(mut v: ui.View<Msg>, sk: Skin, key: str, label: str, symbol_name: str, strong: bool, move msg: Msg) {
+fn pill(mut v: ui.View<Msg>, sk: Skin, key: str, words: str, symbol_name: str, strong: bool, move msg: Msg) {
+    let label = sk.t(words)
     let fg = if strong { sk.on_accent() } else { sk.rgb(TEXT) }
     let st = v.style(ui.Style {
         corners: .Capsule

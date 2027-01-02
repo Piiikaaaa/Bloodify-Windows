@@ -3,7 +3,8 @@ namespace bloodify
 
 fn draw_home_head(mut v: ui.View<Msg>, look: Look, s: State) {
     v.col("h", ui.Box { h: .Fill, pad: ui.Insets { left: 32.0, top: PAGE_TOP, right: 32.0, bottom: 0.0 } }) { v =>
-        let hello = if s.hour < 5 { "Still up" } else if s.hour < 12 { "Good morning" } else if s.hour < 18 { "Good afternoon" } else { "Good evening" }
+        let greeting = if s.hour < 5 { "Still up" } else if s.hour < 12 { "Good morning" } else if s.hour < 18 { "Good afternoon" } else { "Good evening" }
+        let hello = s.sk().t(greeting)
         v.text_box("hello", hello, .Fill, px(60.0), v.style(type_of(s.sk(), 50.0 * look.title, TITLES, 0xffffff)))
         v.describe_heading()
         v.spacer("s", .Fill, px(16.0))
@@ -32,7 +33,7 @@ fn draw_home_head(mut v: ui.View<Msg>, look: Look, s: State) {
 fn nothing(mut v: ui.View<Msg>, sk: Skin, way: Way, key: str, name: str, words: str, deed: (mut ui.View<Msg>) -> ()) {
     v.col(key, ui.Box { h: px(260.0), gap: 14.0, align: .Center, justify: .Center }) { v =>
         symbol(mut v, way, "i", name, 56.0, 34.0, 1, sk.ink(FAINT))
-        v.text("t", words, v.style(ui.Style { color: .Some(sk.ink(DIM)), font: ui.Font.aligned(15.5, REGULAR, .Center) }))
+        v.text("t", sk.t(words), v.style(ui.Style { color: .Some(sk.ink(DIM)), font: ui.Font.aligned(15.5, REGULAR, .Center) }))
         deed(mut v)
     }
 }
@@ -57,7 +58,7 @@ fn draw_ask(mut v: ui.View<Msg>, s: State) {
     v.stack("ask", ui.Box { w: px(s.ask_w()), h: px(38.0) }) { v =>
         v.row("field", ui.Box { h: .Fill, gap: 4.0, align: .Center, pad: ui.Insets { left: 14.0, top: 0.0, right: 6.0, bottom: 0.0 }, style: v.style(ui.Style { corners: .Capsule, bg: .Some(s.sk().ink(0x000000, 0.42)), border_w: 1.0, border: .Some(s.sk().white(if s.asking || here { 0.26 } else if hot { 0.16 } else { 0.05 })) }) }) { v =>
             if here && s.found.busy { spinner(mut v, "w", 20.0, s.sk().ink(BLOOD)) } else { symbol(mut v, s.way(), "i", "magnifyingglass", 20.0, 14.0, 2, s.sk().ink(DIM)) }
-            v.field("q", "Search", q, ui.FieldSpec { h: px(34.0), style: v.style(ui.Style { bg: .Some(ui.Color.clear()), border_w: 0.0, color: .Some(s.sk().ink(TEXT)), caret_ink: .Some(s.sk().ink(BRIGHT)), pad: in_field(6.0, 34.0, 15.5), font: ui.Font.sized(15.5, MEDIUM) }) }) { move t => .Query(t) }
+            v.field("q", s.sk().t("Search"), q, ui.FieldSpec { h: px(34.0), style: v.style(ui.Style { bg: .Some(ui.Color.clear()), border_w: 0.0, color: .Some(s.sk().ink(TEXT)), caret_ink: .Some(s.sk().ink(BRIGHT)), pad: in_field(6.0, 34.0, 15.5), font: ui.Font.sized(15.5, MEDIUM) }) }) { move t => .Query(t) }
             if s.asking {
                 v.on_key(.Down, ui.Mods {}, .AskedMove(true))
                 v.on_key(.Up, ui.Mods {}, .AskedMove(false))
@@ -83,7 +84,7 @@ fn draw_asked(mut v: ui.View<Msg>, s: State) {
     if s.searches.is_empty() { return }
     float(mut v, s.sk(), "asked", (s.main_w() - s.ask_w()) * 0.5, TOP_H - 2.0, s.ask_w(), 42.0 + s.searches.len().to_f32() * 40.0) { v =>
         v.col("in", ui.Box { h: .Fill, pad: ui.Insets { left: 6.0, top: 10.0, right: 6.0, bottom: 6.0 } }) { v =>
-            v.row("t", ui.Box { h: px(26.0), pad: ui.Insets.xy(10.0, 0.0) }) { v => line(mut v, "t", "Searched before", .Fill, type_of(s.sk(), 13.0, MEDIUM, FAINT)) }
+            v.row("t", ui.Box { h: px(26.0), pad: ui.Insets.xy(10.0, 0.0) }) { v => line(mut v, "t", s.sk().t("Searched before"), .Fill, type_of(s.sk(), 13.0, MEDIUM, FAINT)) }
             for i in 0..s.searches.len() {
                 let t = s.searches[i]
                 v.row_ix(i, ui.Box { h: px(40.0), gap: 12.0, align: .Center, pad: ui.Insets.xy(10.0, 0.0), style: v.style(ui.Style { radius: 8.0, bg: .Some(if s.asked == .Some(i) { s.sk().white(0.09) } else { ui.Color.clear() }), hover_bg: .Some(s.sk().white(0.07)) }) }) { v =>
@@ -111,19 +112,19 @@ fn draw_search_head(mut v: ui.View<Msg>, s: State) {
 
 fn setting(mut v: ui.View<Msg>, sk: Skin, key: str, title: str, about: str) {
     v.col(key, ui.Box { gap: 2.0 }) { v =>
-        line(mut v, "t", title, .Fill, type_of(sk, 16.5, HALF, TEXT))
-        line(mut v, "a", about, .Fill, type_of(sk, 14.0, REGULAR, DIM))
+        line(mut v, "t", sk.t(title), .Fill, type_of(sk, 16.5, HALF, TEXT))
+        line(mut v, "a", sk.t(about), .Fill, type_of(sk, 14.0, REGULAR, DIM))
     }
 }
 
 fn draw_settings(mut v: ui.View<Msg>, look: Look, s: State) {
     v.col("h", ui.Box { h: .Fill, max_w: 760.0, gap: 0.0, pad: ui.Insets { left: 32.0, top: PAGE_TOP, right: 32.0, bottom: 0.0 } }) { v =>
-        v.text_box("t", "Settings", .Fill, px(64.0), v.style(type_of(s.sk(), 46.0 * look.title, TITLES, 0xffffff)))
+        v.text_box("t", s.sk().t("Settings"), .Fill, px(64.0), v.style(type_of(s.sk(), 46.0 * look.title, TITLES, 0xffffff)))
         gap(mut v, "g0", 24.0)
         v.row("who", ui.Box { h: px(68.0), align: .Center }) { v =>
             match s.who {
                 .In { name } => {
-                    setting(mut v, s.sk(), "s", "Spotify", "Signed in as $name${if s.took_ms > 0 { ". The last song began ${s.took_ms} ms after it was asked for" } else { "" }}")
+                    setting(mut v, s.sk(), "s", "Spotify", "${tf(s.lang, "Signed in as {}", name)}${if s.took_ms > 0 { tf(s.lang, ". The last song began {} ms after it was asked for", "${s.took_ms}") } else { "" }}")
                     pill(mut v, s.sk(), "b", "Sign out", "", false, .SignOut)
                 }
                 _ => {
@@ -134,24 +135,33 @@ fn draw_settings(mut v: ui.View<Msg>, look: Look, s: State) {
         }
         v.rect("l0", ui.Box { h: px(1.0), style: v.style(ui.Style { bg: .Some(s.sk().white(0.07)) }) })
         v.row("size", ui.Box { h: px(68.0), gap: 14.0, align: .Center }) { v =>
-            setting(mut v, s.sk(), "s", "Size", if s.in_panel { "How large everything is" } else { key_on("How large everything is. ⌘ + and ⌘ − do the same, ⌘ 0 is as it was") })
+            setting(mut v, s.sk(), "s", "Size", if s.in_panel { "How large everything is" } else { s.sk().t(key_on("How large everything is. ⌘ + and ⌘ − do the same, ⌘ 0 is as it was")) })
             let z = s.zoom_held ?? s.zoom
             v.text_box("n", "${std.f32.round(z * 100.0).to_u64()} %", px(56.0), px(20.0), v.style(ui.Style { color: .Some(s.sk().ink(DIM)), font: ui.Font.aligned(14.0, DIGITS, .Right) }))
             slider_held(mut v, s.sk(), s.way(), "z", "Size", z - 0.8, 150.0) { x, pulled => if pulled { .ZoomHold(0.8 + x) } else { .ZoomTo(0.8 + x) } }
         }
         v.rect("l7", ui.Box { h: px(1.0), style: v.style(ui.Style { bg: .Some(s.sk().white(0.07)) }) })
         v.row("theme", ui.Box { h: px(68.0), align: .Center }) { v =>
-            setting(mut v, s.sk(), "s", "Personalisation", "Theme: ${skin_name(s.skin.id)}")
+            setting(mut v, s.sk(), "s", "Personalisation", tf(s.lang, "Theme: {}", skin_name(s.skin.id)))
             pill(mut v, s.sk(), "b", if s.themes_open { "Done" } else { "Choose a theme" }, "", false, .Themes)
         }
         if s.themes_open { draw_themes(mut v, s) }
+        v.rect("l8", ui.Box { h: px(1.0), style: v.style(ui.Style { bg: .Some(s.sk().white(0.07)) }) })
+        v.col("lang", ui.Box { h: px(LANG_H), gap: 10.0, justify: .Center }) { v =>
+            line(mut v, "t", s.sk().t("Language"), .Fill, type_of(s.sk(), 16.5, HALF, TEXT))
+            v.row("all", ui.Box { h: px(36.0), gap: 8.0 }) { v =>
+                for i in 0u64..6 {
+                    v.row_ix(i, ui.Box { w: .Hug }) { v => pill(mut v, s.sk(), "l", LANGUAGES[i], "", s.lang.to_u64() == i, .Lang(i.to_u8())) }
+                }
+            }
+        }
         if s.solo_here() {
             v.rect("l6", ui.Box { h: px(1.0), style: v.style(ui.Style { bg: .Some(s.sk().white(0.07)) }) })
             draw_solo_row(mut v, s)
         }
         v.rect("l4", ui.Box { h: px(1.0), style: v.style(ui.Style { bg: .Some(s.sk().white(0.07)) }) })
         v.row("eq", ui.Box { h: px(68.0), align: .Center }) { v =>
-            setting(mut v, s.sk(), "s", "Equalizer", if !s.eq_on { "Off" } else if s.preset < 12 { preset_name(s.preset) } else { "Your own curve" })
+            setting(mut v, s.sk(), "s", "Equalizer", if !s.eq_on { s.sk().t("Off") } else if s.preset < 12 { s.sk().t(preset_name(s.preset)) } else { s.sk().t("Your own curve") })
             pill(mut v, s.sk(), "b", "Open", "", false, .Equalizer)
         }
         v.rect("l1", ui.Box { h: px(1.0), style: v.style(ui.Style { bg: .Some(s.sk().white(0.07)) }) })
@@ -168,8 +178,8 @@ fn draw_settings(mut v: ui.View<Msg>, look: Look, s: State) {
         }
         v.rect("l5", ui.Box { h: px(1.0), style: v.style(ui.Style { bg: .Some(s.sk().white(0.07)) }) })
         v.row("kept", ui.Box { h: px(68.0), align: .Center }) { v =>
-            let mb = if s.kept is .Some(n) { "${count((n + 500_000) / 1_000_000)} MB now" } else { "looking" }
-            setting(mut v, s.sk(), "s", "Kept songs", on_pc("Songs you heard stay on this Mac, up to ${KEEP_SONGS / 1_000_000} MB: $mb"))
+            let mb = if s.kept is .Some(n) { tf(s.lang, "{} MB now", count((n + 500_000) / 1_000_000)) } else { s.sk().t("looking") }
+            setting(mut v, s.sk(), "s", "Kept songs", tf2(s.lang, on_pc("Songs you heard stay on this Mac, up to {} MB: {2}"), "${KEEP_SONGS / 1_000_000}", mb))
             pill(mut v, s.sk(), "b", "Clear", "", false, .ClearSongs)
         }
         v.rect("l3", ui.Box { h: px(1.0), style: v.style(ui.Style { bg: .Some(s.sk().white(0.07)) }) })
@@ -179,13 +189,13 @@ fn draw_settings(mut v: ui.View<Msg>, look: Look, s: State) {
         }
         v.rect("l2", ui.Box { h: px(1.0), style: v.style(ui.Style { bg: .Some(s.sk().white(0.07)) }) })
         gap(mut v, "g1", 18.0)
-        line(mut v, "keys", "Keys", .Fill, type_of(s.sk(), 16.5, HALF, TEXT))
+        line(mut v, "keys", s.sk().t("Keys"), .Fill, type_of(s.sk(), 16.5, HALF, TEXT))
         gap(mut v, "g2", 8.0)
         let keys = all_keys(s)
         for i in 0..keys.len() {
             v.row_at("key", i, ui.Box { h: px(30.0), gap: 16.0, align: .Center }) { v =>
-                line(mut v, "k", keys[i].0, px(130.0), type_of(s.sk(), 14.5, HALF, TEXT))
-                line(mut v, "t", keys[i].1, .Fill, type_of(s.sk(), 14.5, REGULAR, DIM))
+                line(mut v, "k", s.sk().t(keys[i].0), px(130.0), type_of(s.sk(), 14.5, HALF, TEXT))
+                line(mut v, "t", s.sk().t(keys[i].1), .Fill, type_of(s.sk(), 14.5, REGULAR, DIM))
             }
         }
     }
@@ -197,7 +207,7 @@ fn draw_themes(mut v: ui.View<Msg>, s: State) {
     let in_row: Vec<u64> = []
     let row = 0u64
     for id in 0..(SCHEMES + 2) {
-        let of: str = if id == 0 { "Original" } else if id <= SCHEMES { scheme(id - 1).family } else { "" }
+        let of: str = if id == 0 { s.sk().t("Original") } else if id <= SCHEMES { scheme(id - 1).family } else { "" }
         if !in_row.is_empty() && (of != family || in_row.len() == THEMES_A_ROW) {
             v.row_at("themes", row, ui.Box { h: px(40.0), gap: 8.0, align: .Center }) { v =>
                 for x in in_row { draw_theme(mut v, s, x) }

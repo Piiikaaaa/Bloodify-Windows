@@ -5,6 +5,8 @@ namespace bloodify
 @derive(Copy)
 pub struct Skin {
     pub id: u64 = 0
+    /// The language of the words, by its number (`lang.blood`).
+    pub lang: u8 = 0
     pub light: bool = false
     /// StarryNight: the grounds of the window are clear, and the sky lies under it (`visuals/d3d/sky.h`).
     pub sky: bool = false

@@ -674,7 +674,7 @@ priv fn Desk.answer(mut d: Desk, mut s: librespot.Session, a: Ask, news: std.syn
         .TakeBack { ticket, of } => d.take_back(mut s, ticket, of, news)
         .Kept { clear } => tell_kept(clear, news)
         .JamLook(link, asked) => if link.is_empty() {
-            let _ = news.try_send(.JamFailed("copia primero el enlace de invitación"))
+            let _ = news.try_send(.JamFailed("copy the invitation link first"))
         } else {
             try {
                 let (token, host) = s.jam_look(link)?

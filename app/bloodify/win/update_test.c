@@ -7,6 +7,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stdatomic.h>
+static _Atomic int g_lang;
 #include "update.h"
 
 #define NEED(x) do { if (!(x)) { printf("failed: %s (%lu)\n", #x, GetLastError()); return 1; } printf("ok: %s\n", #x); fflush(stdout); } while (0)

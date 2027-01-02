@@ -89,7 +89,7 @@ fn draw_bar(mut v: ui.View<Msg>, look: Look, s: State) {
 /// Words that lead somewhere: they light up under the pointer.
 fn words_button(mut v: ui.View<Msg>, sk: Skin, key: str, text: str, st: ui.Style, move msg: Msg) {
     let h = std.f32.ceil(st.font.size_pt * 1.42)
-    v.button_box(key, text, .Hug, px(h), v.style(ui.Style { hover_color: .Some(sk.ink(0xffffff)), bg: .Some(ui.Color.clear()), pad: ui.Insets.zero(), text_align: .Some(.Left), ..st }), msg)
+    v.button_box(key, sk.t(text), .Hug, px(h), v.style(ui.Style { hover_color: .Some(sk.ink(0xffffff)), bg: .Some(ui.Color.clear()), pad: ui.Insets.zero(), text_align: .Some(.Left), ..st }), msg)
 }
 
 /// The artists of a song, each leading to its page. The words are drawn as one line, so nothing moves when the links come;
@@ -134,18 +134,18 @@ fn draw_parts(mut v: ui.View<Msg>, look: Look, s: State, side: f32) {
                 v.col("w", ui.Box { w: .Hug, max_w: std.f32.max(side - if s.slim() { 134.0 } else { 190.0 }, 60.0) }) { v =>
                     words_button(mut v, s.sk(), "t", song.name, type_of(s.sk(), 16.0, MEDIUM, TEXT), .Act(.Album))
                     if s.play.loading && s.play.waited >= WAIT_LONG && !song.uri.starts_with("file:") {
-                        line(mut v, "b", if s.play.waited < 12 { "Waiting for Spotify…" } else { "Still waiting for Spotify…" }, .Hug, type_of(s.sk(), 14.0, REGULAR, DIM))
+                        line(mut v, "b", s.sk().t(if s.play.waited < 12 { "Waiting for Spotify…" } else { "Still waiting for Spotify…" }), .Hug, type_of(s.sk(), 14.0, REGULAR, DIM))
                     } else if s.play.trouble.is_empty() {
                         artists(mut v, s.sk(), "b", song, type_of(s.sk(), 14.0, REGULAR, DIM), std.f32.max(side - if s.slim() { 134.0 } else { 190.0 }, 60.0))
                     } else {
-                        line(mut v, "b", s.play.trouble, .Hug, type_of(s.sk(), 14.0, REGULAR, BRIGHT))
+                        line(mut v, "b", s.sk().t(s.play.trouble), .Hug, type_of(s.sk(), 14.0, REGULAR, BRIGHT))
                     }
                 }
                 let on = if s.play.song is .Some(n) { s.lib.liked.contains(n) } else { false }
                 heart(mut v, look, s, "like", on, 36.0, 20.0, .LikeNow)
                 if !s.slim() { plus(mut v, look, s, "add", "Add to playlist", 36.0, 20.0, .Adder { songs: [s.play.song ?? 0], x: side - 60.0, y: s.h - BAR_H }) }
             } else {
-                line(mut v, "none", "Nothing plays yet", .Fill, type_of(s.sk(), 14.5, REGULAR, FAINT))
+                line(mut v, "none", s.sk().t("Nothing plays yet"), .Fill, type_of(s.sk(), 14.5, REGULAR, FAINT))
             }
         }
         v.on_input { move e => match e.kind { .Down { button: .Right, .. } => .Send(.RightClick { on: .Now, x: e.rect.x + e.x, y: e.rect.y + e.y }), _ => .Pass } }
@@ -169,7 +169,7 @@ fn draw_parts(mut v: ui.View<Msg>, look: Look, s: State, side: f32) {
             icon(mut v, s.sk(), s.way(), "stage", "sparkles.tv", "Visualizer", 36.0, 18.0, DIM, .Stage(true))
             v.spacer("s2", px(6.0), px(1.0))
             icon(mut v, s.sk(), s.way(), "mute", if s.muted || s.volume == 0.0 { "speaker.slash.fill" } else if s.volume < 0.5 { "speaker.wave.1.fill" } else { "speaker.wave.2.fill" }, "Mute", 32.0, 16.0, DIM, .Mute)
-            slider(mut v, s.sk(), s.way(), "volume", "Volume", if s.muted { 0.0 } else { s.volume }, 92.0) { x => .Volume(x) }
+            slider(mut v, s.sk(), s.way(), "volume", s.sk().t("Volume"), if s.muted { 0.0 } else { s.volume }, 92.0) { x => .Volume(x) }
             v.on_input { move e => if e.kind is .Wheel { dy, .. } { .Send(.VolumeBy(0.0 - dy * 0.0022)) } else { .Pass } }
         }
     }

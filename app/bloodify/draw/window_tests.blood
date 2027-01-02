@@ -1050,3 +1050,30 @@ test "a Jam's link is found in what was pasted" {
     assert librespot.jam_token("https://open.spotify.com/track/4h7RA4Lj8xq2fXa410JNIf").is_empty()
     assert librespot.jam_short_link("https://spotify.link/Ab12Cd34 ") == "https://spotify.link/Ab12Cd34"
 }
+
+test "a language is chosen, drawn and kept, and what is put into a sentence stays" {
+    let s = State {}
+    let cmds = ui.Cmds.new<Msg>()
+    assert s.t("Home") == "Home"
+    on(mut s, .Lang(1), mut cmds)
+    assert s.t("Home") == "Inicio" && s.sk().t("Settings") == "Ajustes"
+    assert tf(s.lang, "Added to {}", "Mix") == "Añadido a Mix"
+    assert n_songs(2, 1) == "1 titre" && n_songs(3, 4) == "4 Songs"
+    assert s.t("a song's own name") == "a song's own name"
+    assert s.saved().lang == "es" && lang_of("pt") == 5
+    let look = a_look()
+    defer look.close()
+    for l in 0u64..6 {
+        let r = rig(look)
+        r.s.lang = l.to_u8()
+        r.s.place = .Settings
+        r.w.invalidate()
+        let _ = r.w.step_with(r.s, mut ui.FakeShell {}, ui.OutlineText { advance: 7.0 }, { s, mut v => draw(mut v, look, s) })
+    }
+}
+
+test "names put in by the library are kept in their sentence" {
+    assert tr(1, "More by Ana") == "Más de Ana"
+    assert tr(1, "Nothing found for \"abc\"") == "No se ha encontrado nada para \"abc\""
+    assert tr(1, "More by {}") == "Más de {}"
+}

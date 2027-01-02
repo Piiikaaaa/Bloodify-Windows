@@ -22,6 +22,33 @@
 #include <stdlib.h>
 #include <string.h>
 #include <wctype.h>
+// The language of what Windows itself shows, as `lang.blood` numbers them: English, Spanish, French, German, Italian,
+// Portuguese.
+static _Atomic int g_lang;
+int32_t bl_system_language(void) {
+    switch (PRIMARYLANGID(GetUserDefaultUILanguage())) {
+    case LANG_SPANISH: return 1;
+    case LANG_FRENCH: return 2;
+    case LANG_GERMAN: return 3;
+    case LANG_ITALIAN: return 4;
+    case LANG_PORTUGUESE: return 5;
+    default: return 0;
+    }
+}
+void bl_set_language(int32_t lang) { atomic_store(&g_lang, lang < 0 || lang > 5 ? 0 : lang); }
+enum { W_OPEN, W_TOGGLE, W_NEXT, W_PREV, W_QUIT, W_PLAY, W_PAUSE, W_FOLDERS, W_ADD };
+static const wchar_t *const g_words[][6] = {
+    [W_OPEN] = { L"Open Bloodify", L"Abrir Bloodify", L"Ouvrir Bloodify", L"Bloodify \u00f6ffnen", L"Apri Bloodify", L"Abrir o Bloodify" },
+    [W_TOGGLE] = { L"Play or Pause", L"Reproducir o pausar", L"Lecture ou pause", L"Abspielen oder Pause", L"Riproduci o pausa", L"Reproduzir ou pausar" },
+    [W_NEXT] = { L"Next", L"Siguiente", L"Suivant", L"Weiter", L"Successivo", L"Seguinte" },
+    [W_PREV] = { L"Previous", L"Anterior", L"Pr\u00e9c\u00e9dent", L"Zur\u00fcck", L"Precedente", L"Anterior" },
+    [W_QUIT] = { L"Quit Bloodify", L"Salir de Bloodify", L"Quitter Bloodify", L"Bloodify beenden", L"Esci da Bloodify", L"Sair do Bloodify" },
+    [W_PLAY] = { L"Play", L"Reproducir", L"Lire", L"Abspielen", L"Riproduci", L"Reproduzir" },
+    [W_PAUSE] = { L"Pause", L"Pausar", L"Pause", L"Pause", L"Pausa", L"Pausar" },
+    [W_FOLDERS] = { L"Choose folders with songs", L"Elige carpetas con canciones", L"Choisissez des dossiers de titres", L"Ordner mit Songs w\u00e4hlen", L"Scegli cartelle con brani", L"Escolhe pastas com m\u00fasicas" },
+    [W_ADD] = { L"Add", L"A\u00f1adir", L"Ajouter", L"Hinzuf\u00fcgen", L"Aggiungi", L"Adicionar" },
+};
+static const wchar_t *word(int which) { return g_words[which][atomic_load(&g_lang)]; }
 #include "update.h"
 
 // The same as in `build.sh`; `release.sh` makes sure of it.
@@ -109,8 +136,8 @@ static DWORD WINAPI choose(void *arg) {
     DWORD n = 0;
     if (SUCCEEDED(CoCreateInstance(&CLSID_FileOpenDialog, NULL, CLSCTX_INPROC_SERVER, &IID_IFileOpenDialog, (void **)&d))) {
         d->lpVtbl->SetOptions(d, FOS_PICKFOLDERS | FOS_ALLOWMULTISELECT | FOS_FORCEFILESYSTEM);
-        d->lpVtbl->SetTitle(d, L"Choose folders with songs");
-        d->lpVtbl->SetOkButtonLabel(d, L"Add");
+        d->lpVtbl->SetTitle(d, word(W_FOLDERS));
+        d->lpVtbl->SetOkButtonLabel(d, word(W_ADD));
         if (SUCCEEDED(d->lpVtbl->Show(d, g_window)) && SUCCEEDED(d->lpVtbl->GetResults(d, &all))) all->lpVtbl->GetCount(all, &n);
     }
     for (DWORD i = 0; i < n; i++) {
@@ -227,7 +254,7 @@ static void taskbar_playing_it(HWND window, int32_t state) {
     b.hIcon = g_thumb_icons[state ? GLYPH_PAUSE : GLYPH_PLAY];
     b.dwMask = THB_ICON | THB_TOOLTIP;
     b.dwFlags = THBF_ENABLED;
-    wcscpy_s(b.szTip, ARRAYSIZE(b.szTip), state ? L"Pause" : L"Play");
+    wcscpy_s(b.szTip, ARRAYSIZE(b.szTip), state ? word(W_PAUSE) : word(W_PLAY));
     if (SUCCEEDED(g_taskbar->lpVtbl->ThumbBarUpdateButtons(g_taskbar, window, 1, &b))) g_thumb_playing = state;
 }
 
@@ -268,7 +295,7 @@ static void setup_taskbar(HWND h, bool fresh) {
         bs[i].dwMask = THB_ICON | THB_TOOLTIP | THB_FLAGS;
         bs[i].iId = defs[i].id;
         bs[i].hIcon = icons[defs[i].glyph];
-        wcscpy_s(bs[i].szTip, ARRAYSIZE(bs[i].szTip), defs[i].tip);
+        wcscpy_s(bs[i].szTip, ARRAYSIZE(bs[i].szTip), word(defs[i].id == THUMB_PREV ? W_PREV : defs[i].id == THUMB_NEXT ? W_NEXT : W_PLAY));
         bs[i].dwFlags = THBF_ENABLED;
     }
     AcquireSRWLockExclusive(&g_thumb_lock);
@@ -636,13 +663,13 @@ static void quit(HWND w) {
 static void tray_menu(HWND w) {
     HMENU m = CreatePopupMenu();
     if (!m) return;
-    AppendMenuW(m, MF_STRING, TRAY_OPEN, L"Open Bloodify");
+    AppendMenuW(m, MF_STRING, TRAY_OPEN, word(W_OPEN));
     AppendMenuW(m, MF_SEPARATOR, 0, NULL);
-    AppendMenuW(m, MF_STRING, TRAY_TOGGLE, L"Play or Pause");
-    AppendMenuW(m, MF_STRING, TRAY_NEXT, L"Next");
-    AppendMenuW(m, MF_STRING, TRAY_PREV, L"Previous");
+    AppendMenuW(m, MF_STRING, TRAY_TOGGLE, word(W_TOGGLE));
+    AppendMenuW(m, MF_STRING, TRAY_NEXT, word(W_NEXT));
+    AppendMenuW(m, MF_STRING, TRAY_PREV, word(W_PREV));
     AppendMenuW(m, MF_SEPARATOR, 0, NULL);
-    AppendMenuW(m, MF_STRING, TRAY_QUIT, L"Quit Bloodify");
+    AppendMenuW(m, MF_STRING, TRAY_QUIT, word(W_QUIT));
     SetMenuDefaultItem(m, TRAY_OPEN, FALSE);
     POINT at;
     GetCursorPos(&at);

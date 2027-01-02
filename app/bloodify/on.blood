@@ -86,20 +86,21 @@ priv fn State.happen(mut s: State, move m: Msg, mut cmds: ui.Cmds<Msg>) {
         .PlayList { uri, mixed } => s.play_list(uri, .None, mixed, mut cmds)
         .Toggle => s.toggle(mut cmds)
         // A Jam plays on whatever device plays, so something has to play here first.
-        .JamStart => if s.play.song is .None || !s.play.on { s.say("Pon una canción y después empieza la Jam", .Plain, mut cmds) } else {
-            s.say("Empezando la Jam…", .Plain, mut cmds)
+        .JamStart => if s.play.song is .None || !s.play.on { s.say("Put a song on and then start the Jam", .Plain, mut cmds) } else {
+            s.say("Starting the Jam…", .Plain, mut cmds)
             s.asks.push(.JamStart)
         }
         .JamAccept => if s.jam_invite is .Some((token, _)) {
             s.asks.push(.JamJoin(token.clone()))
             s.jam_invite = .None
-            s.say("Uniéndote a la Jam…", .Plain, mut cmds)
+            s.say("Joining the Jam…", .Plain, mut cmds)
         }
         .JamDecline => s.jam_invite = .None
         .JamPaste => s.wishes.push(.PeekJam(true))
+        .Lang(l) => s.lang = l
         .JamCopy => if s.jam is .Some((_, link, _)) {
             s.wishes.push(.Copy(link.clone()))
-            s.say("Enlace copiado", .Plain, mut cmds)
+            s.say("Link copied", .Plain, mut cmds)
         }
         .JamEnd => if s.jam is .Some((id, _, _)) { s.asks.push(.JamEnd(id.clone())) }
         .JamCard(on) => {
@@ -589,9 +590,9 @@ fn State.liked_fresh(mut s: State) {
     s.liked_here = rows.len()
     let uri = "$LIKED_BY$of"
     if rows.is_empty() && s.place.key() != uri { return }
-    let (name, cover) = if s.lib.list(of) is .Some(l) { (l.name.clone(), l.cover.clone()) } else if s.known_of(of) is .Some(l) { (l.name.clone(), l.cover.clone()) } else { ("this artist", "") }
+    let (name, cover) = if s.lib.list(of) is .Some(l) { (l.name.clone(), l.cover.clone()) } else if s.known_of(of) is .Some(l) { (l.name.clone(), l.cover.clone()) } else { (s.t("this artist"), "") }
     let n = rows.len()
-    s.lib.fresh(List { uri, name: "Liked Songs by $name", cover, rows, total: n })
+    s.lib.fresh(List { uri, name: tf(s.lang, "Liked Songs by {}", name), cover, rows, total: n })
 }
 
 /// What of the library shows has changed: it shows from its top.
@@ -1036,7 +1037,7 @@ priv fn State.let_go(mut s: State, x: f32, y: f32, mut cmds: ui.Cmds<Msg>) {
 priv fn State.drop(mut s: State, d: Drag, mut cmds: ui.Cmds<Msg>) {
     match s.target(d) {
         .Nowhere => {}
-        .Shelf { put, .. } => s.change(.Arrange { what: d.list.clone(), put }, "Moved ${d.label}", mut cmds)
+        .Shelf { put, .. } => s.change(.Arrange { what: d.list.clone(), put }, tf(s.lang, "Moved {}", d.label), mut cmds)
         .List(uri) => s.add_to(uri, d.songs, mut cmds)
         .Before { list, mark, .. } => {
             if d.from == list {
@@ -1201,7 +1202,7 @@ priv fn State.act(mut s: State, a: Act, mut cmds: ui.Cmds<Msg>) {
         .PlayNext => {
             s.queue.play_next(m.songs)
             s.prepare()
-            s.say(if m.songs.len() == 1 { "Plays next" } else { "${songs(m.songs.len())} play next" }, .Plain, mut cmds)
+            s.say(if m.songs.len() == 1 { "Plays next" } else { tf(s.lang, "{} play next", n_songs(s.lang, m.songs.len())) }, .Plain, mut cmds)
         }
         .InLine => {
             s.queue.add(m.songs)
@@ -1222,7 +1223,7 @@ priv fn State.act(mut s: State, a: Act, mut cmds: ui.Cmds<Msg>) {
         .ArtistNo(i) => if m.songs.len() > 0 && i < s.lib.songs.get(m.songs[0]).by_uris.len() { s.go(.List(s.lib.songs.get(m.songs[0]).by_uris[i].clone())) }
         .Remove => if s.open_list() is .Some(l) {
             let uri = l.uri.clone()
-            s.change(.Remove { list: uri, marks: m.marks.clone() }, "Removed ${songs(m.marks.len())}", mut cmds)
+            s.change(.Remove { list: uri, marks: m.marks.clone() }, tf(s.lang, "Removed {}", n_songs(s.lang, m.marks.len())), mut cmds)
             s.sel = Set.new()
         }
         .Album => if m.songs.len() > 0 { s.go(.List(s.lib.songs.get(m.songs[0]).album_uri.clone())) }
@@ -1330,10 +1331,10 @@ priv fn State.adder_tick(mut s: State, uri: str, mut cmds: ui.Cmds<Msg>) {
     let all = has.len() == a.songs.len()
     let which = [a.songs[i] for i in 0..a.songs.len() if all || !has.contains(i)]
     if uri == LIKED { s.like(which, mut cmds) } else if all {
-        s.change(.Drop { list: uri.clone(), songs: which }, "Removed from $name", mut cmds)
+        s.change(.Drop { list: uri.clone(), songs: which }, tf(s.lang, "Removed from {}", name), mut cmds)
     } else {
         let rows = s.new_rows(which)
-        s.change(.Add { list: uri.clone(), rows, before: "" }, "Added to $name", mut cmds)
+        s.change(.Add { list: uri.clone(), rows, before: "" }, tf(s.lang, "Added to {}", name), mut cmds)
     }
     a.has.insert(uri.clone(), if all { [] } else { [i for i in 0..a.songs.len()] })
     s.adder = .Some(a)
@@ -1410,18 +1411,18 @@ priv fn State.add_to(mut s: State, uri: str, which: Vec<u32>, mut cmds: ui.Cmds<
     if s.lib.list(uri) is .Some(l) { for r in l.rows { have.insert(r.song) } }
     let new = [n for n in which if !have.contains(n) && !s.lib.songs.get(n).is_local()]
     if new.is_empty() {
-        s.say(if which.len() == 1 { "Already in $name" } else { "They are all in $name already" }, .Plain, mut cmds)
+        s.say(tf(s.lang, if which.len() == 1 { "Already in {}" } else { "They are all in {} already" }, name), .Plain, mut cmds)
         return
     }
     let rows = s.new_rows(new)
-    s.change(.Add { list: uri.clone(), rows, before: "" }, "Added ${if new.len() == 1 { "" } else { "${songs(new.len())} " }}to $name", mut cmds)
+    s.change(.Add { list: uri.clone(), rows, before: "" }, if new.len() == 1 { tf(s.lang, "Added to {}", name) } else { tf2(s.lang, "Added {} to {2}", n_songs(s.lang, new.len()), name) }, mut cmds)
 }
 
 priv fn State.add_at(mut s: State, uri: str, which: Vec<u32>, before: str, mut cmds: ui.Cmds<Msg>) {
     let rows = s.new_rows([n for n in which if !s.lib.songs.get(n).is_local()])
     if rows.is_empty() { return }
     let n = rows.len()
-    s.change(.Add { list: uri.clone(), rows, before: before.clone() }, "Added ${songs(n)}", mut cmds)
+    s.change(.Add { list: uri.clone(), rows, before: before.clone() }, tf(s.lang, "Added {}", n_songs(s.lang, n)), mut cmds)
 }
 
 /// Likes songs, or takes the like back when the first of them has it.
@@ -1450,7 +1451,7 @@ priv fn State.remove_chosen(mut s: State, mut cmds: ui.Cmds<Msg>) {
     let marks = [r.mark.clone() for r in l.rows if s.sel.contains(r.mark)]
     if marks.is_empty() { return }
     let n = marks.len()
-    s.change(.Remove { list: uri, marks }, "Removed ${songs(n)}", mut cmds)
+    s.change(.Remove { list: uri, marks }, tf(s.lang, "Removed {}", n_songs(s.lang, n)), mut cmds)
     s.sel = Set.new()
 }
 
@@ -1469,7 +1470,7 @@ priv fn State.dialog_ok(mut s: State, mut cmds: ui.Cmds<Msg>) {
             let uri = "bloodify:new:${s.ticket}"
             let called = if name.trim().is_empty() { "New playlist" } else { name.trim() }
             s.lib.fresh(List { uri: uri.clone(), name: called.clone(), by: "you", made: true, can_edit: true, can_rename: true })
-            s.change(.Enter { side: Side { uri: uri.clone(), name: called.clone(), by: "you", made: true, mine: true }, at: 0 }, "Made $called", mut cmds)
+            s.change(.Enter { side: Side { uri: uri.clone(), name: called.clone(), by: "you", made: true, mine: true }, at: 0 }, tf(s.lang, "Made {}", called), mut cmds)
             if !which.is_empty() {
                 let had = s.undos.len()
                 s.add_to(uri, which, mut cmds)
@@ -1479,7 +1480,7 @@ priv fn State.dialog_ok(mut s: State, mut cmds: ui.Cmds<Msg>) {
         .Words { list, name, about } => if !name.trim().is_empty() { s.change(.Words { list, name: name.trim(), about: about.trim() }, "Saved", mut cmds) }
         .Delete { list, name } => {
             if s.place.key() == list { s.go(.Home) }
-            s.change(.Leave { list }, "Deleted $name", mut cmds)
+            s.change(.Leave { list }, tf(s.lang, "Deleted {}", name), mut cmds)
         }
         .Keys | .Credits | .Life => {}
     }

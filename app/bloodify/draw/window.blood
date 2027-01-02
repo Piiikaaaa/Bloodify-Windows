@@ -92,10 +92,10 @@ fn draw_welcome(mut v: ui.View<Msg>, look: Look, s: State) {
         v.text("t", "Bloodify", v.style(ui.Style { color: .Some(s.sk().ink(0xffffff)), font: ui.Font.aligned(68.0 * look.title, TITLES, .Center) }))
         gap(mut v, "g1", 10.0)
         let waiting = s.who is .Waiting
-        v.text("a", if !s.no_entry.is_empty() { s.no_entry } else if waiting { "Say yes on Spotify's page in your browser" } else { "Sign in to get your music" }, v.style(ui.Style { color: .Some(s.sk().ink(if s.no_entry.is_empty() { TEXT } else { BRIGHT })), font: ui.Font.aligned(18.0, REGULAR, .Center) }))
+        v.text("a", s.sk().t(if !s.no_entry.is_empty() { s.no_entry } else if waiting { "Say yes on Spotify's page in your browser" } else { "Sign in to get your music" }), v.style(ui.Style { color: .Some(s.sk().ink(if s.no_entry.is_empty() { TEXT } else { BRIGHT })), font: ui.Font.aligned(18.0, REGULAR, .Center) }))
         if !waiting && s.no_entry.is_empty() {
             gap(mut v, "gp", 6.0)
-            v.text("p", "You'll need Spotify Premium", v.style(ui.Style { color: .Some(s.sk().ink(DIM)), font: ui.Font.aligned(15.0, REGULAR, .Center) }))
+            v.text("p", s.sk().t("You'll need Spotify Premium"), v.style(ui.Style { color: .Some(s.sk().ink(DIM)), font: ui.Font.aligned(15.0, REGULAR, .Center) }))
         }
         gap(mut v, "g2", 30.0)
         if waiting { spinner(mut v, "s", 44.0, s.sk().ink(BLOOD)) } else { pill(mut v, s.sk(), "in", "Sign in with Spotify", "", true, .SignIn) }

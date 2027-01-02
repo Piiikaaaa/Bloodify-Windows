@@ -37,6 +37,7 @@ pub enum Msg {
     JamDecline
     /// Join with the link that was copied.
     JamPaste
+    Lang(u8)
     JamCopy
     JamEnd
     /// Shows or puts away the card with the link.
@@ -498,6 +499,9 @@ pub struct State {
     /// How much larger than usual everything is.
     pub zoom: f32 = 1.0
     pub skin: Skin = Skin {}
+    pub lang: u8 = 0
+    /// Whether the language was kept from before; if not, Windows' own is taken.
+    pub lang_kept: bool = false
     pub themes_open: bool = false
     pub zoom_held: Option<f32> = .None
     /// Drawn on a page inside another program, which keeps most keys with ⌘ for itself.

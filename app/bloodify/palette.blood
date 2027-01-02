@@ -63,7 +63,11 @@ fn commands(s: State) -> Vec<Hit> {
         Hit { label: "Keyboard shortcuts", symbol: "keyboard", keys: "?", msg: .AllKeys },
         Hit { label: "Settings", symbol: "gearshape.fill", keys: "⌘,", msg: .Go(.Settings) },
     ]
-    for h in mut all { h.keys = s.key_here(h.keys) }
+    for h in mut all {
+        h.keys = s.key_here(h.keys)
+        h.label = s.t(h.label)
+        h.note = s.t(h.note)
+    }
     all
 }
 
@@ -85,7 +89,7 @@ pub fn State.palette_find(mut s: State, text: str) {
         let k = score(x.name, words)
         if k == 0 { continue }
         let msg: Msg = if adding.is_empty() { .Go(.List(x.uri.clone())) } else { .AddSongs { list: x.uri.clone(), songs: adding.clone() } }
-        best.push((k * 10 + 1, Hit { label: x.name.clone(), note: side_note(x), cover: x.cover.clone(), msg }))
+        best.push((k * 10 + 1, Hit { label: x.name.clone(), note: side_note_in(s.lang, x), cover: x.cover.clone(), msg }))
     }
     if adding.is_empty() && text.trim().len() >= 2 {
         let n: u64 = 0
@@ -106,13 +110,14 @@ pub fn State.palette_find(mut s: State, text: str) {
         if found.len() == 40 { break }
         found.push(h.clone())
     }
-    if adding.is_empty() && !text.trim().is_empty() { found.push(Hit { label: "Search for \"${text.trim()}\"", symbol: "magnifyingglass", msg: .SearchFor(text.trim()) }) }
-    if !adding.is_empty() { found.push(Hit { label: "New playlist", symbol: "plus", msg: .NewListOf(adding.clone()) }) }
+    if adding.is_empty() && !text.trim().is_empty() { found.push(Hit { label: tf(s.lang, "Search for \"{}\"", text.trim()), symbol: "magnifyingglass", msg: .SearchFor(text.trim()) }) }
+    if !adding.is_empty() { found.push(Hit { label: s.t("New playlist"), symbol: "plus", msg: .NewListOf(adding.clone()) }) }
     s.palette = .Some(Palette { text: text.clone(), at: 0, adding, found })
 }
 
 /// "Playlist  •  Mika", "Album  •  Vela", "Artist"
-pub fn side_note(x: Side) -> str {
-    let kind = kind_word(x)
+pub fn side_note(x: Side) -> str { side_note_in(0, x) }
+pub fn side_note_in(lang: u8, x: Side) -> str {
+    let kind = tr(lang, kind_word(x))
     if x.by.is_empty() || x.folder || (sort_of(x.uri) is .Artist) { kind } else { "$kind  •  ${x.by}" }
 }

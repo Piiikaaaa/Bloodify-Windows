@@ -250,10 +250,10 @@ static bool up_again(void) {
     CloseHandle(p.hProcess);
     return true;
 }
-static int up_say(const wchar_t *es, const wchar_t *en, const char *version, UINT kind) {
+// `texts` in the order of `lang.blood`.
+static int up_say(const wchar_t *const texts[6], const char *version, UINT kind) {
     wchar_t text[400];
-    bool spanish = PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_SPANISH;
-    _snwprintf_s(text, 400, _TRUNCATE, spanish ? es : en, version);
+    _snwprintf_s(text, 400, _TRUNCATE, texts[atomic_load(&g_lang)], version);
     return MessageBoxW(NULL, text, L"Bloodify", kind | MB_SETFOREGROUND | MB_TOPMOST);
 }
 static HWND up_window;
@@ -267,8 +267,14 @@ static DWORD WINAPI up_run(void *arg) {
     char latest[64], declined[64] = "";
     for (Sleep(15000);; Sleep(6 * 60 * 60 * 1000)) {
         if (!up_latest(&u, latest) || !strcmp(latest, declined)) continue;
-        if (up_say(L"Hay una versi\u00f3n nueva de Bloodify (%hs).\n\n\u00bfQuieres actualizar ahora? La app se reiniciar\u00e1.",
-                   L"A new version of Bloodify is out (%hs).\n\nUpdate now? The app will restart.", latest, MB_YESNO | MB_ICONQUESTION) != IDYES) {
+        static const wchar_t *const ask[6] = {
+            L"A new version of Bloodify is out (%hs).\n\nUpdate now? The app will restart.",
+            L"Hay una versi\u00f3n nueva de Bloodify (%hs).\n\n\u00bfQuieres actualizar ahora? La app se reiniciar\u00e1.",
+            L"Une nouvelle version de Bloodify est disponible (%hs).\n\nMettre \u00e0 jour ? L'application red\u00e9marrera.",
+            L"Eine neue Version von Bloodify ist da (%hs).\n\nJetzt aktualisieren? Die App startet neu.",
+            L"\u00c8 disponibile una nuova versione di Bloodify (%hs).\n\nAggiornare ora? L'app si riavvier\u00e0.",
+            L"H\u00e1 uma nova vers\u00e3o do Bloodify (%hs).\n\nAtualizar agora? A app vai reiniciar." };
+        if (up_say(ask, latest, MB_YESNO | MB_ICONQUESTION) != IDYES) {
             strcpy_s(declined, sizeof declined, latest);
             continue;
         }
@@ -276,8 +282,14 @@ static DWORD WINAPI up_run(void *arg) {
             PostMessageW(up_window, up_restart, 0, 0);
             return 0;
         }
-        up_say(L"No se ha podido actualizar a la versi\u00f3n %hs. Se volver\u00e1 a preguntar m\u00e1s tarde.",
-               L"Could not update to version %hs. You will be asked again later.", latest, MB_OK | MB_ICONWARNING);
+        static const wchar_t *const failed[6] = {
+            L"Could not update to version %hs. You will be asked again later.",
+            L"No se ha podido actualizar a la versi\u00f3n %hs. Se volver\u00e1 a preguntar m\u00e1s tarde.",
+            L"Mise \u00e0 jour vers la version %hs impossible. On vous le redemandera plus tard.",
+            L"Update auf Version %hs fehlgeschlagen. Du wirst sp\u00e4ter erneut gefragt.",
+            L"Impossibile aggiornare alla versione %hs. Verr\u00e0 richiesto pi\u00f9 tardi.",
+            L"N\u00e3o foi poss\u00edvel atualizar para a vers\u00e3o %hs. Voltaremos a perguntar." };
+        up_say(failed, latest, MB_OK | MB_ICONWARNING);
     }
 }
 static void up_start(HWND window, UINT restart) {

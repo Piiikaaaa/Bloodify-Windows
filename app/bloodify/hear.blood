@@ -31,7 +31,7 @@ priv fn State.learn(mut s: State, move n: News, mut cmds: ui.Cmds<Msg>) {
         }
         .Jam { id, link, members, faces, host, mine, asked } => {
             if id.is_empty() {
-                if s.jam is .Some(_) { s.say(if s.jam_mine { "La Jam ha terminado" } else { "Has salido de la Jam" }, .Plain, mut cmds) }
+                if s.jam is .Some(_) { s.say(if s.jam_mine { "The Jam has ended" } else { "You left the Jam" }, .Plain, mut cmds) }
                 s.forget_jam()
             } else {
                 if !(s.jam is .Some((_, old, _)) && old == link) { s.jam_qr = qr(link) }
@@ -39,15 +39,15 @@ priv fn State.learn(mut s: State, move n: News, mut cmds: ui.Cmds<Msg>) {
                 s.jam_faces = faces.clone()
                 s.jam_host = host.clone()
                 s.jam_mine = mine
-                if asked && !mine { s.say(if host.is_empty() { "Te has unido a la Jam" } else { "Te has unido a la Jam de $host" }, .Plain, mut cmds) }
+                if asked && !mine { s.say(if host.is_empty() { s.t("You joined the Jam") } else { tf(s.lang, "You joined {}'s Jam", host) }, .Plain, mut cmds) }
                 if asked && mine {
                     s.wishes.push(.Copy(link.clone()))
                     s.jam_card = true
-                    s.say(if s.solo.on { "Enlace copiado. Con Soloist puede que aún no suenen las canciones que añadan" } else { "Jam empezada: enlace copiado" }, .Plain, mut cmds)
+                    s.say(if s.solo.on { "Link copied. With Soloist, what others add may not play yet" } else { "Jam started: link copied" }, .Plain, mut cmds)
                 }
             }
         }
-        .JamFailed(why) => s.say("Jam: $why", .Grave, mut cmds)
+        .JamFailed(why) => s.say("Jam: ${s.t(why)}", .Grave, mut cmds)
         .SignedIn { name } => {
             if !s.in_panel { s.wishes.push(.PeekJam(false)) }
             let of = number_of(name)
@@ -264,7 +264,7 @@ fn State.waited(mut s: State) {
     s.play.waited += 1
     if s.play.waited < WAIT_MOST { return }
     s.orders.push(.Stop)
-    s.stand_still(.No, if s.play.at_ms > 0 { "The rest of this song isn't coming" } else { "It didn't start within $WAIT_MOST seconds" })
+    s.stand_still(.No, if s.play.at_ms > 0 { "The rest of this song isn't coming" } else { tf(s.lang, "It didn't start within {} seconds", "$WAIT_MOST") })
 }
 
 pub fn State.told(mut s: State, t: Told, mut cmds: ui.Cmds<Msg>) {
@@ -303,7 +303,7 @@ pub fn State.told(mut s: State, t: Told, mut cmds: ui.Cmds<Msg>) {
                         s.skip(true, mut cmds)
                     } else {
                         s.refused = 0
-                        s.stand_still(.No, "None of the next songs would play. $why")
+                        s.stand_still(.No, tf(s.lang, "None of the next songs would play. {}", s.t(why)))
                     }
                 }
             } else if s.ready is .Some((r, _)) && r == ticket { s.ready = .None }

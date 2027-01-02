@@ -48,6 +48,10 @@ Spotify está cerrando a algunas cuentas la forma en que Bloodify obtiene las ca
 
 Mientras Bloodify está abierto aparece en la lista de dispositivos de la app oficial de Spotify con el nombre **Bloodify**. Elígelo allí y podrás pausar, cambiar de canción, saltar a otro momento, mezclar, repetir, cambiar el volumen o poner una lista, y sonará en el PC. Los dos aparatos tienen que usar la misma cuenta. No funciona con archivos locales ni con Soloist.
 
+## Idiomas
+
+En **Ajustes → Idioma** puedes elegir English, Español, Français, Deutsch, Italiano o Português. La primera vez se usa el idioma de Windows. Los nombres de canciones y listas, las secciones que manda Spotify (como «Mix diario») y algunos mensajes de error poco frecuentes se ven tal como llegan.
+
 ## Jam
 
 Pon una canción, abre la cola y pulsa **Empezar una Jam**: el enlace de invitación se copia al portapapeles y aparece con su código QR. Tus amigos lo abren o lo escanean con la app oficial de Spotify y pueden añadir canciones, que suenan en tu PC. Puedes impedir que pausen o cambien de canción, y **Finalizar** la termina. Hace falta Spotify Premium. Spotify no publica cómo funciona Jam, así que puede dejar de funcionar si lo cambia. 

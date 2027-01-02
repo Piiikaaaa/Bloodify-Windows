@@ -10,12 +10,13 @@ priv fn draw_nav(mut v: ui.View<Msg>, sk: Skin, way: Way, key: str, name: str, l
     v.row(key, ui.Box { h: px(40.0), gap: 12.0, align: .Center, pad: ui.Insets.xy(12.0, 0.0), style: st }) { v =>
         v.on_click(.Go(to))
         symbol(mut v, way, "i", name, 22.0, 16.0, 2, sk.ink(if on { BLOOD } else { DIM }))
-        line(mut v, "t", label, .Fill, type_of(sk, 16.0, if on { HALF } else { REGULAR }, if on { TEXT } else { 0xd3c9cb }))
+        line(mut v, "t", sk.t(label), .Fill, type_of(sk, 16.0, if on { HALF } else { REGULAR }, if on { TEXT } else { 0xd3c9cb }))
     }
 }
 
 /// One of the pills that leave only a part of the library.
-fn chip(mut v: ui.View<Msg>, sk: Skin, key: str, label: str, on: bool, move msg: Msg) {
+fn chip(mut v: ui.View<Msg>, sk: Skin, key: str, words: str, on: bool, move msg: Msg) {
+    let label = sk.t(words)
     let st = v.style(ui.Style { corners: .Capsule, bg: .Some(if on { sk.ink(TEXT) } else { sk.white(0.09) }), hover_bg: .Some(if on { sk.ink(0xffffff) } else { sk.white(0.16) }) })
     // As wide as its word needs: a box that is a hair too narrow breaks it.
     let font = ui.Font.aligned(13.0, MEDIUM, .Center)
@@ -29,7 +30,7 @@ fn chip(mut v: ui.View<Msg>, sk: Skin, key: str, label: str, on: bool, move msg:
 fn draw_side_head(mut v: ui.View<Msg>, s: State) {
     v.row("title", ui.Box { h: px(42.0), gap: 2.0, align: .Center, pad: ui.Insets { left: 4.0, top: 0.0, right: 2.0, bottom: 0.0 } }) { v =>
         icon(mut v, s.sk(), s.way(), "fold", "sidebar.left", "Only covers", 34.0, 15.0, DIM, .SideSmall)
-        line(mut v, "t", "Your library", .Fill, type_of(s.sk(), 16.0, HALF, TEXT))
+        line(mut v, "t", s.sk().t("Your library"), .Fill, type_of(s.sk(), 16.0, HALF, TEXT))
         icon(mut v, s.sk(), s.way(), "new", "plus", "New playlist", 34.0, 15.0, DIM, .NewList)
     }
     v.row("chips", ui.Box { h: px(38.0), gap: 5.0, align: .Center, pad: ui.Insets.xy(2.0, 0.0), style: v.style(ui.Style { clip_children: true }) }) { v =>
@@ -47,7 +48,7 @@ fn draw_side_head(mut v: ui.View<Msg>, s: State) {
     }
     v.row("tools", ui.Box { h: .Fill, gap: 6.0, align: .Center, pad: ui.Insets { left: 4.0, top: 0.0, right: 4.0, bottom: 0.0 } }) { v =>
         if s.side_find {
-            field(mut v, s.sk(), s.way(), "find", "Find in your library", s.browse.text, 0.0, "magnifyingglass") { move t => .SideText(t) }
+            field(mut v, s.sk(), s.way(), "find", s.sk().t("Find in your library"), s.browse.text, 0.0, "magnifyingglass") { move t => .SideText(t) }
             icon(mut v, s.sk(), s.way(), "x", "xmark", "Close", 28.0, 11.0, DIM, .SideFind(false))
         } else {
             icon(mut v, s.sk(), s.way(), "look", "magnifyingglass", "Find in your library", 34.0, 15.0, DIM, .SideFind(true))
@@ -94,7 +95,7 @@ fn draw_sidebar(mut v: ui.View<Msg>, look: Look, s: State) {
             }
         }
         if s.shelf.is_empty() && s.browse.flat() && !small {
-            v.col("none", ui.Box { h: px(120.0), align: .Center, justify: .Center }) { v => v.text("t", "Nothing like that here", v.style(type_of(s.sk(), 14.0, REGULAR, FAINT))) }
+            v.col("none", ui.Box { h: px(120.0), align: .Center, justify: .Center }) { v => v.text("t", s.sk().t("Nothing like that here"), v.style(type_of(s.sk(), 14.0, REGULAR, FAINT))) }
         }
         v.on_input { move e => list_input(e, s, .SideScroll(wheel_of(e))) }
     }
@@ -128,8 +129,8 @@ fn draw_thing(mut v: ui.View<Msg>, look: Look, s: State, k: u64, c: Cells, small
                 draw_face(mut v, s.sk(), look, x, c.w - 10.0, 6.0)
                 if s.browse.shape is .Large {
                     gap(mut v, "g", 6.0)
-                    line(mut v, "n", x.name, .Fill, type_of(s.sk(), 14.0, MEDIUM, name))
-                    line(mut v, "b", side_note(x), .Fill, type_of(s.sk(), 12.0, REGULAR, DIM))
+                    line(mut v, "n", if x.uri == LIKED || x.uri == LOCAL { s.sk().t(x.name) } else { x.name.clone() }, .Fill, type_of(s.sk(), 14.0, MEDIUM, name))
+                    line(mut v, "b", side_note_in(s.lang, x), .Fill, type_of(s.sk(), 12.0, REGULAR, DIM))
                 }
             }
         } else if small {
@@ -147,10 +148,10 @@ fn draw_thing(mut v: ui.View<Msg>, look: Look, s: State, k: u64, c: Cells, small
                         draw_face(mut v, s.sk(), look, x, 46.0, 5.0)
                         v.spacer("g", px(12.0), px(1.0))
                         v.col("w", ui.Box { gap: 0.0 }) { v =>
-                            line(mut v, "n", x.name, .Fill, type_of(s.sk(), 16.0, if on { HALF } else { REGULAR }, name))
+                            line(mut v, "n", if x.uri == LIKED || x.uri == LOCAL { s.sk().t(x.name) } else { x.name.clone() }, .Fill, type_of(s.sk(), 16.0, if on { HALF } else { REGULAR }, name))
                             v.row("b", ui.Box { gap: 5.0, align: .Center }) { v =>
                                 if x.pinned > 0 { symbol(mut v, s.way(), "pin", "pin.fill", 13.0, 10.0, 2, s.sk().ink(BLOOD)) }
-                                line(mut v, "t", side_note(x), .Fill, type_of(s.sk(), 14.0, REGULAR, DIM))
+                                line(mut v, "t", side_note_in(s.lang, x), .Fill, type_of(s.sk(), 14.0, REGULAR, DIM))
                             }
                         }
                     } else {
@@ -159,10 +160,10 @@ fn draw_thing(mut v: ui.View<Msg>, look: Look, s: State, k: u64, c: Cells, small
                             symbol(mut v, s.way(), "f", if x.folder && open { "folder.fill" } else if x.folder { "folder" } else { "pin.fill" }, 16.0, 13.0, 2, s.sk().ink(if x.folder { DIM } else { BLOOD }))
                             v.spacer("fg", px(8.0), px(1.0))
                         }
-                        let kind = if s.browse.kind is .All { "  •  ${kind_word(x)}" } else { "" }
+                        let kind = if s.browse.kind is .All { "  •  ${tr(s.lang, kind_word(x))}" } else { "" }
                         let tail = if kind.is_empty() { 0.0 } else { std.f32.ceil(v.measure_text(kind, ui.Font.sized(14.0, REGULAR))) + 1.0 }
                         let wide = std.f32.ceil(v.measure_text(x.name, ui.Font.sized(16.0, if on { HALF } else { REGULAR }))) + 1.0
-                        line(mut v, "n", x.name, px(std.f32.min(wide, std.f32.max(room - lead - tail, 40.0))), type_of(s.sk(), 16.0, if on { HALF } else { REGULAR }, name))
+                        line(mut v, "n", if x.uri == LIKED || x.uri == LOCAL { s.sk().t(x.name) } else { x.name.clone() }, px(std.f32.min(wide, std.f32.max(room - lead - tail, 40.0))), type_of(s.sk(), 16.0, if on { HALF } else { REGULAR }, name))
                         if !kind.is_empty() { line(mut v, "k", kind, px(tail), type_of(s.sk(), 14.0, REGULAR, DIM)) }
                         v.space()
                     }
@@ -210,17 +211,17 @@ fn draw_side_menu(mut v: ui.View<Msg>, s: State) {
     draw_behind(mut v, s.sk(), 0.0)
     float(mut v, s.sk(), "sidemenu", std.f32.max(s.side_w() - 250.0, 10.0), s.side_top() - 4.0, 266.0, 296.0) { v =>
         v.col("in", ui.Box { h: .Fill, pad: ui.Insets.all(8.0) }) { v =>
-            v.row("h", ui.Box { h: px(30.0), align: .Center, pad: ui.Insets.xy(10.0, 0.0) }) { v => line(mut v, "t", "Sort by", .Fill, type_of(s.sk(), 13.0, HALF, FAINT)) }
+            v.row("h", ui.Box { h: px(30.0), align: .Center, pad: ui.Insets.xy(10.0, 0.0) }) { v => line(mut v, "t", s.sk().t("Sort by"), .Fill, type_of(s.sk(), 13.0, HALF, FAINT)) }
             for i in 0..ORDERS.len() {
                 let on = ORDERS[i] == s.browse.by
                 v.row_ix(i, ui.Box { h: px(34.0), align: .Center, pad: ui.Insets.xy(10.0, 0.0), style: v.style(ui.Style { radius: 7.0, bg: .Some(if on { s.sk().white(0.09) } else { ui.Color.clear() }), hover_bg: .Some(s.sk().white(0.12)) }) }) { v =>
                     v.on_click(.SideBy(ORDERS[i]))
-                    line(mut v, "t", ORDERS[i].name(), .Fill, type_of(s.sk(), 15.0, REGULAR, if on { BRIGHT } else { TEXT }))
+                    line(mut v, "t", s.sk().t(ORDERS[i].name()), .Fill, type_of(s.sk(), 15.0, REGULAR, if on { BRIGHT } else { TEXT }))
                     if on { symbol(mut v, s.way(), "c", "checkmark", 18.0, 13.0, 2, s.sk().ink(BRIGHT)) }
                 }
             }
             v.col("l", ui.Box { h: px(13.0), justify: .Center, pad: ui.Insets.xy(8.0, 0.0) }) { v => v.rect("r", ui.Box { h: px(1.0), style: v.style(ui.Style { bg: .Some(s.sk().white(0.08)) }) }) }
-            v.row("h2", ui.Box { h: px(26.0), align: .Center, pad: ui.Insets.xy(10.0, 0.0) }) { v => line(mut v, "t", "View as", .Fill, type_of(s.sk(), 13.0, HALF, FAINT)) }
+            v.row("h2", ui.Box { h: px(26.0), align: .Center, pad: ui.Insets.xy(10.0, 0.0) }) { v => line(mut v, "t", s.sk().t("View as"), .Fill, type_of(s.sk(), 13.0, HALF, FAINT)) }
             v.row("shapes", ui.Box { h: .Fill, gap: 4.0, align: .Center }) { v =>
                 for i in 0..SHAPES.len() {
                     let on = SHAPES[i] == s.browse.shape
