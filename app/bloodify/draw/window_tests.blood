@@ -1077,3 +1077,16 @@ test "names put in by the library are kept in their sentence" {
     assert tr(1, "Nothing found for \"abc\"") == "No se ha encontrado nada para \"abc\""
     assert tr(1, "More by {}") == "Más de {}"
 }
+
+test "in a narrow window the languages take several lines, and none is squeezed" {
+    let look = a_look()
+    defer look.close()
+    for (w, cols) in [(1600.0f32, 6u64), (700.0, 3), (420.0, 3)] {
+        let r = rig(look)
+        r.s.w = w
+        r.s.place = .Settings
+        assert r.s.lang_cols() <= cols && r.s.lang_h() >= 96.0
+        r.w.invalidate()
+        let _ = r.w.step_with(r.s, mut ui.FakeShell {}, ui.OutlineText { advance: 7.0 }, { s, mut v => draw(mut v, look, s) })
+    }
+}

@@ -55,7 +55,7 @@ fn draw_side_head(mut v: ui.View<Msg>, s: State) {
             v.space()
             v.row("by", ui.Box { w: .Hug, h: px(32.0), gap: 8.0, align: .Center, pad: ui.Insets.xy(8.0, 0.0), style: v.style(ui.Style { radius: 8.0, bg: .Some(ui.Color.clear()), hover_bg: .Some(s.sk().white(0.07)) }) }) { v =>
                 v.on_click(.SideMenu)
-                v.text("t", s.browse.by.name(), v.style(type_of(s.sk(), 14.0, REGULAR, DIM)))
+                v.text("t", s.sk().t(s.browse.by.name()), v.style(type_of(s.sk(), 14.0, REGULAR, DIM)))
                 symbol(mut v, s.way(), "i", shape_sign(s.browse.shape), 18.0, 13.0, 2, s.sk().ink(DIM))
             }
         }

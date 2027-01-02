@@ -233,7 +233,7 @@ pub fn State.page(s: State) -> Page {
             let n = if s.open_shelf() is .Some(x) { x.cards.len() } else { 0 }
             Page { hero: PAGE_TOP + 96.0, shelves: [size + 74.0 for _ in 0..(n + k - 1) / k] }
         }
-        .Settings => Page { hero: 1612.0 + LANG_H + 1.0 + s.folders.len().to_f32() * 40.0 + if s.themes_open { themes_h() } else { 0.0 } }
+        .Settings => Page { hero: 1612.0 + s.lang_h() + 1.0 + s.folders.len().to_f32() * 40.0 + if s.themes_open { themes_h() } else { 0.0 } }
         .List(_) => {
             let shelves: Vec<f32> = []
             if s.sees_more() { shelves.push(SEE_H) }
@@ -274,8 +274,14 @@ pub const JAM_HEAD_H: f32 = 92.0
 pub const JAM_CARD_H: f32 = 236.0
 pub const JAM_LOCK_H: f32 = 52.0
 pub const PLAYING_H: f32 = 104.0
-/// The settings' line of languages.
-pub const LANG_H: f32 = 96.0
+/// The settings' languages: in one line where they fit, else in three or two to a line,
+/// each in a cell wide enough for the longest name, so that none is squeezed.
+pub const LANG_CELL: f32 = 124.0
+pub fn State.lang_cols(s: State) -> u64 {
+    let w = std.f32.min(s.main_w(), 760.0) - 64.0
+    if w >= 650.0 { 6 } else if w >= 3.0 * LANG_CELL + 16.0 { 3 } else { 2 }
+}
+pub fn State.lang_h(s: State) -> f32 { 96.0 + (6 / s.lang_cols() - 1).to_f32() * 44.0 }
 pub const PROMO_H: f32 = 146.0
 pub const NEXT_H: f32 = 44.0
 
